@@ -1,1 +1,1 @@
-"""Benchmark evaluation suite for ArtSleuth."""
+"""The measurements behind every number ArtSleuth reports."""

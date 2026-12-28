@@ -1,229 +1,125 @@
-"""
-Unified analysis pipeline.
-
-Orchestrates the full analysis sequence: preprocessing → brushstrokes →
-style → attribution → forgery → explainability, all in one call.  For
-finer control over individual stages, use the component modules directly.
-"""
+"""Running every analysis on one picture."""
 
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from PIL import Image
+import numpy as np
 
-logger = logging.getLogger(__name__)
+from artsleuth.core.attribution import attribute_embedding
+from artsleuth.core.brushstroke import BrushstrokeAnalyzer
+from artsleuth.core.features import ImageEmbedder
+from artsleuth.core.regions import map_regions
+from artsleuth.core.screening import ReferenceLibrary
+from artsleuth.core.style import classify_embedding
+from artsleuth.utils.io import load_image
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from artsleuth.config import AnalysisConfig
     from artsleuth.core.attribution import AttributionReport
     from artsleuth.core.brushstroke import BrushstrokeReport
     from artsleuth.core.explainability import ExplanationMap
-    from artsleuth.core.forgery import ForgeryReport
+    from artsleuth.core.features import Embedding
+    from artsleuth.core.regions import RegionReport
+    from artsleuth.core.screening import ScreeningReport
     from artsleuth.core.style import StyleReport
-    from artsleuth.core.temporal import TemporalPrediction
-    from artsleuth.core.workshop import WorkshopReport
 
 
-@dataclass
+@dataclass(frozen=True)
 class AnalysisResult:
-    """Complete ArtSleuth analysis for a single artwork.
+    """Everything ArtSleuth found in one picture.
 
-    Attributes
-    ----------
-    image_path:
-        Path to the analysed image file.
-    style:
-        Style classification (period, school, genre).
-    brushstrokes:
-        Brushstroke pattern analysis.
-    attribution:
-        Artist/workshop attribution ranking.
-    forgery:
-        Forgery anomaly screening (``None`` if no reference artist
-        was specified).
+    ``screening`` is ``None`` unless a reference artist was given.
     """
 
     image_path: str
-    style: "StyleReport"
-    brushstrokes: "BrushstrokeReport"
-    attribution: "AttributionReport"
-    forgery: "ForgeryReport | None" = None
-    workshop: "WorkshopReport | None" = None
-    temporal: "TemporalPrediction | None" = None
-    warnings: list[str] = field(default_factory=list)
+    config: AnalysisConfig
+    embedding: Embedding
+    style: StyleReport
+    attribution: AttributionReport
+    brushstrokes: BrushstrokeReport
+    regions: RegionReport
+    screening: ScreeningReport | None = None
 
-    def explain(self, target: str = "attribution") -> "ExplanationMap":
-        """Generate an interpretable visual overlay for the analysis.
+    def explain(self, task: str = "style", *, grid: int = 6) -> ExplanationMap:
+        """Map which parts of the picture an answer depends on."""
+        from artsleuth.core.explainability import explain
 
-        Parameters
-        ----------
-        target:
-            Which verdict to explain (``"attribution"``, ``"style"``,
-            or ``"forgery"``).
-
-        Returns
-        -------
-        ExplanationMap
-            Heatmap overlay highlighting the most salient image regions.
-        """
-        from artsleuth.config import AnalysisConfig
-        from artsleuth.core.explainability import ExplainabilityEngine
-
-        image = Image.open(self.image_path).convert("RGB")
-        engine = ExplainabilityEngine(AnalysisConfig())
-        return engine.gradcam(image, target_label=target)
+        return explain(
+            load_image(self.image_path), ImageEmbedder(self.config), task=task, grid=grid
+        )
 
     def summary(self) -> str:
-        """Return a concise human-readable summary of the analysis."""
+        """Return the result as plain text."""
+        best = self.attribution.best
+        if self.attribution.fits_known_artist:
+            fit = f"does not stand out from {best.artist}'s reference works"
+        elif best.p_value is None:
+            fit = f"not checked: too few reference works by {best.artist}"
+        else:
+            fit = "stands out from this artist's reference works; may be someone not in the list"
         lines = [
-            f"ArtSleuth Analysis — {self.image_path}",
-            f"{'─' * 50}",
-            f"  Period     : {self.style.period.label} ({self.style.period.confidence:.0%})",
-            f"  School     : {self.style.school.label} ({self.style.school.confidence:.0%})",
-            f"  Genre      : {self.style.technique.label} ({self.style.technique.confidence:.0%})",
-            f"  Attribution: {self.attribution.consensus_artist} "
-            f"({self.attribution.consensus_confidence:.0%})",
+            f"ArtSleuth: {self.image_path}",
+            f"  Style      : {self.style.style.label} ({self.style.style.confidence:.0%})",
+            f"  Genre      : {self.style.genre.label} ({self.style.genre.confidence:.0%})",
+            f"  Resembles  : {best.artist} ({best.probability:.0%} among "
+            f"{self.attribution.n_known_artists} known artists)",
+            f"               {fit}",
+            f"  Texture    : direction coherence {self.brushstrokes.mean_coherence:.2f} "
+            f"over {len(self.brushstrokes.descriptors)} patches",
+            f"  Regions    : {len(self.regions.regions)} visually distinct "
+            "(content, not separate painters)",
         ]
-        if self.workshop and self.workshop.is_workshop:
-            lines.append(
-                f"  ⚑ Workshop production detected ({self.workshop.num_hands} hands)."
-            )
-        elif self.attribution.multi_hand_flag:
-            lines.append("  ⚑ Multiple hands detected (possible workshop production).")
-        if self.temporal:
-            lines.append(
-                f"  ⚑ Estimated date: c.{self.temporal.estimated_year:.0f} "
-                f"({self.temporal.confidence_band[0]:.0f}"
-                f"–{self.temporal.confidence_band[1]:.0f})."
-            )
-        if self.forgery and self.forgery.screening_status == "not_configured":
-            lines.append(
-                "  ⚑ Forgery screening not configured "
-                f"(no reference corpus for '{self.forgery.reference_artist}')."
-            )
-        elif self.forgery and self.forgery.is_flagged:
-            lines.append(
-                f"  ⚑ Anomaly flag raised (score {self.forgery.anomaly_score:.2f}; "
-                f"screening {self.forgery.screening_status}) — "
-                "further technical examination recommended."
-            )
+        if self.screening is not None:
+            lines.append(f"  Screening  : {self.screening.note}")
         return "\n".join(lines)
 
 
 def run_pipeline(
-    image_path: str,
+    image_path: str | Path,
     *,
-    config: "AnalysisConfig",
+    config: AnalysisConfig,
     reference_artist: str | None = None,
+    library: ReferenceLibrary | None = None,
 ) -> AnalysisResult:
-    """Execute the full analysis pipeline.
+    """Analyse one picture.
 
     Parameters
     ----------
     image_path:
-        Path to the artwork image.
+        Path to the picture.
     config:
-        Analysis configuration.
+        Settings.
     reference_artist:
-        If provided, the painting is additionally screened for
-        forgery anomalies against this artist's reference corpus.
-
-    Returns
-    -------
-    AnalysisResult
-        Structured analysis report.
+        Compare the picture with this artist's references.
+    library:
+        References to use. Defaults to the ones that ship with ArtSleuth.
     """
-    from artsleuth.core.attribution import AttributionAnalyzer
-    from artsleuth.core.brushstroke import BrushstrokeAnalyzer
-    from artsleuth.core.forgery import ForgeryDetector
-    from artsleuth.core.style import StyleClassifier
-
-    image = Image.open(image_path).convert("RGB")
-
-    brushstroke_analyzer = BrushstrokeAnalyzer(config)
-    style_classifier = StyleClassifier(config)
-    attribution_analyzer = AttributionAnalyzer(config)
-
-    brushstroke_report = brushstroke_analyzer.analyze(image)
-    style_report = style_classifier.classify(image)
-    attribution_report = attribution_analyzer.attribute(
-        image,
-        brushstroke_report=brushstroke_report,
-        style_report=style_report,
+    image = load_image(image_path)
+    library = library or ReferenceLibrary.shipped()
+    embedding = ImageEmbedder(config)(image)
+    brushstrokes = BrushstrokeAnalyzer(config).analyze(image)
+    regions = map_regions(
+        brushstrokes.embeddings,
+        brushstrokes.bboxes,
+        image.size,
+        max_regions=config.max_regions,
+        coherences=np.array([d.stats.coherence for d in brushstrokes.descriptors]),
+        energies=np.array([d.stats.energy for d in brushstrokes.descriptors]),
     )
-
-    pipeline_warnings: list[str] = []
-
-    # Workshop decomposition (Bayesian mixture, replaces flat k-means)
-    workshop_report = None
-    if config.enable_workshop and brushstroke_report.descriptors:
-        try:
-            from artsleuth.core.workshop import WorkshopDecomposition
-
-            import numpy as np
-
-            decomposer = WorkshopDecomposition(
-                max_hands=config.workshop_max_hands,
-            )
-            embeddings = np.stack(
-                [d.embedding for d in brushstroke_report.descriptors]
-            )
-            bboxes = [d.bbox for d in brushstroke_report.descriptors]
-            coherences = np.array(
-                [d.coherence for d in brushstroke_report.descriptors]
-            )
-            energies = np.array(
-                [d.energy for d in brushstroke_report.descriptors]
-            )
-            workshop_report = decomposer.decompose(
-                embeddings,
-                bboxes,
-                image.size,
-                coherences=coherences,
-                energies=energies,
-            )
-        except Exception as exc:
-            msg = f"Workshop decomposition skipped: {exc}"
-            logger.warning(msg)
-            pipeline_warnings.append(msg)
-
-    # Temporal style drift estimation
-    temporal_prediction = None
-    if config.enable_temporal:
-        try:
-            from artsleuth.core.temporal import TemporalRegistry
-
-            registry = TemporalRegistry()
-            if attribution_report.consensus_artist != "Unknown":
-                temporal_prediction = registry.predict(
-                    attribution_report.consensus_artist,
-                    style_report.embedding,
-                )
-        except Exception as exc:
-            msg = f"Temporal estimation skipped: {exc}"
-            logger.warning(msg)
-            pipeline_warnings.append(msg)
-
-    forgery_report = None
-    if reference_artist is not None:
-        detector = ForgeryDetector(config)
-        forgery_report = detector.detect(
-            image,
-            reference_artist=reference_artist,
-            brushstroke_report=brushstroke_report,
-            style_report=style_report,
-        )
-
+    screening = None
+    if reference_artist:
+        screening = library.screen(embedding, reference_artist, alpha=config.screening_alpha)
     return AnalysisResult(
-        image_path=image_path,
-        style=style_report,
-        brushstrokes=brushstroke_report,
-        attribution=attribution_report,
-        forgery=forgery_report,
-        workshop=workshop_report,
-        temporal=temporal_prediction,
-        warnings=pipeline_warnings,
+        image_path=str(image_path),
+        config=config,
+        embedding=embedding,
+        style=classify_embedding(embedding),
+        attribution=attribute_embedding(embedding, library, alpha=config.screening_alpha),
+        brushstrokes=brushstrokes,
+        regions=regions,
+        screening=screening,
     )

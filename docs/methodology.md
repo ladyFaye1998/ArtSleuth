@@ -1,157 +1,165 @@
-# Methodology
+# How ArtSleuth works
 
-## Theoretical Foundations
+This page explains each step and what was measured. All figures come from
+[`results.json`](../artsleuth/benchmarks/results.json).
 
-ArtSleuth's analytical framework rests on two pillars — one art-historical, one computational — whose convergence defines the project's distinctive approach.
+## The idea
 
-### The Morellian Tradition
+In the 1870s Giovanni Morelli argued that painters give themselves away in small habits, such as
+how they draw an ear or a fold of cloth, more than in the composition. Later work measured
+such traces in digital images: Lyu, Rockmore and Farid (2004) with wavelet statistics, and Johnson
+and others (2008) on scans of paintings by van Gogh and others. ArtSleuth uses two general image
+models instead of hand-made measurements. It inherits their weakness: they respond to the subject,
+the period and the photograph as well as to the painter.
 
-In the 1870s, Giovanni Morelli proposed a radical departure from prevailing attribution methods. Rather than evaluating the *composition* or *subject matter* of a painting — elements under conscious artistic control — Morelli argued that attribution should focus on the incidental details: the shape of fingernails, the curl of earlobes, the rendering of drapery folds. These peripheral passages, executed habitually and without deliberation, reveal the artist's hand more reliably than any consciously composed focal passage.
+## Turning a picture into numbers
 
-Bernard Berenson refined this into a systematic method of connoisseurship, and subsequent scholars (Friedländer, Ainsworth) extended it to address workshop production — the common Renaissance practice in which a master designed a composition and supervised its execution by a team of assistants, each contributing recognisable passages.
+Each picture is resized, cropped to its central square and given to two models:
 
-ArtSleuth formalises the Morellian intuition as a *feature-extraction problem*: the "incidental details" that Morelli identified correspond, in computational terms, to the low-level textural and structural features that self-supervised vision transformers encode.
+| Model | Input | Trained on |
+|:---|:---:|:---|
+| CLIP ViT-L/14 (Radford et al., 2021) | 224 px | Pictures with their captions |
+| DINOv2 ViT-B/14 (Oquab et al., 2024) | 518 px | Pictures alone |
 
-### Self-Supervised Vision Transformers
+Each model gets the colour normalisation it was trained with. Both vectors are scaled to length 1
+and joined into one of 1,536 numbers. Style, artist, screening, comparison and the robustness test
+all use this same vector.
 
-DINOv2 (Oquab et al., 2024) learns visual representations without any labelled data, using a self-distillation objective that encourages the model to produce consistent embeddings across different augmentations of the same image. The resulting feature space encodes:
+## Style, genre and artist
 
-- **Texture** — the physical surface quality of brushstrokes.
-- **Directionality** — the dominant orientation of painted marks.
-- **Granularity** — the spatial frequency of surface variation.
+Three logistic regressions were trained on 65,229 WikiArt pictures. The strength of the penalty and
+the calibration of the probabilities were chosen on part of the training pictures.
+"Unknown Artist" and "Unknown Genre" are not labels, so they are left out.
 
-These correspond directly to the diagnostic features that connoisseurs evaluate.
+| | Style | Class average | Genre | Class average | Artist | Class average |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|
+| CLIP only | 70.0% | 67.5% | 85.9% | 84.2% | 82.7% | 76.7% |
+| DINOv2 only | 60.2% | 55.9% | 81.5% | 78.0% | 69.9% | 62.7% |
+| **Both, joined** | **71.0%** | **67.6%** | **85.8%** | **83.6%** | **83.6%** | **78.1%** |
+| Both, with cross-attention | 70.8% | 68.0% | 85.0% | 83.0% | 82.6% | 77.2% |
+| Both, with a small network (MLP) | 74.5% | 71.6% | 86.0% | 84.1% | 83.4% | 78.2% |
+| CLIP zero-shot, as in version 0.2 | 42.1% | 42.7% | 64.9% | 65.0% | 57.0% | 57.8% |
+| Always the most common label | 16.1% | 3.7% | 21.9% | 10.0% | 5.1% | 0.8% |
+| Trained on shuffled labels | 15.6% | 3.6% | 21.1% | 9.9% | 4.0% | 0.7% |
 
-### Contrastive Vision-Language Models
+The controls show what the figures are worth. The most common label is the score for always giving the same
+answer. Shuffled labels show that nothing leaks from training to test. The zero-shot row
+compares pictures with label names, which is what version 0.2 did for style and genre.
 
-CLIP (Radford et al., 2021) encodes images and text in a shared embedding space. This is critical for *style classification*, where categories like "Baroque" or "Impressionism" are culturally constructed labels — not purely visual properties. CLIP's linguistic grounding captures the semantic associations that define these categories.
+The cross-attention and MLP rows are averages over three training runs.
 
-## Pipeline
+Version 0.2 gave CLIP colours normalised for a different model. Correcting this changed little: on 10,181 pictures, zero-shot style accuracy was 42.0% before and 42.3% after. The gain over version 0.2 comes from training a classifier.
 
-### 1. Preprocessing
+## Checking against an artist's works
 
-The default pipeline applies standard vision-transformer preprocessing: resize, centre-crop, and ImageNet normalisation.
+The check measures the average distance from a picture to its five nearest reference works. It
+then asks how many of the reference works are at least that far from their own nearest neighbours.
+That share is the *p*-value. This is a form of conformal anomaly detection (Laxhammar and Falkman, 2010).
 
-Three optional art-specific corrective transforms are implemented in `preprocessing/transforms.py` but are **not applied on the default inference path** (they require explicit invocation):
+With a limit of 5%, about 5% of genuine works should be called unusual. The measured figure is
+4.3%. At least 19 references are needed. With fewer, or with none, the answer is "not screened".
 
-- **Varnish correction**: Attenuates the warm amber shift introduced by aged surface coatings, approximating the painting's original colour temperature.
-- **Craquelure suppression**: Selective median filtering that reduces age-induced crack patterns without blurring brushstroke edges.
-- **Canvas texture normalisation**: Frequency-domain filtering that attenuates the periodic weave pattern of the canvas support.
+The method was chosen on training pictures. These are the average AUCs there:
 
-These exist as utilities for users who want to experiment with domain-specific preprocessing, but our benchmarks and default analysis do not use them.
+| Features and distance | Average AUC |
+|:---|:---:|
+| Joined, 128 axes, nearest references | 0.952 |
+| Joined, 128 axes, Mahalanobis | 0.956 |
+| Joined, nearest references | 0.916 |
+| CLIP, nearest references | 0.943 |
+| DINOv2, nearest references | 0.854 |
 
-### 2. Patch Extraction
+The Mahalanobis distance scored slightly higher. ArtSleuth uses the nearest references, because the answer can then point to the works it is based on.
 
-The painting is divided into local analysis patches using one of three strategies:
+On the test pictures the average AUC is 0.952 against all other artists, and 0.878 against artists
+working in the same styles. The lowest for a single artist is 0.827. AUC is the chance that a
+work by someone else gets a larger distance than a genuine one.
 
-- **Grid**: Uniform tiling with configurable overlap.
-- **Salient**: Focus on high-gradient-energy regions where brushwork is most expressive.
-- **Adaptive** (default): Grid tiling augmented with saliency-weighted oversampling.
+### Edited pictures
 
-### 3. Brushstroke Analysis
+`artsleuth robustness` tints, blurs or textures a picture and checks it again. On 180 pictures
+with enough references, the share of edited versions called unusual was:
 
-For each patch, the 2×2 structure tensor is computed from the greyscale gradient field:
+| Edit | Weak | Medium | Strong |
+|:---|:---:|:---:|:---:|
+| Yellow tint, cracks and blur | 5% | 8% | 17% |
+| Colours and detail shifted | 0% | 0% | 0% |
+| Colour shift and weave pattern | 0% | 1% | 1% |
+| All three | 4% | 9% | 19% |
 
-$$J = \begin{pmatrix} \langle g_x^2 \rangle & \langle g_x g_y \rangle \\ \langle g_x g_y \rangle & \langle g_y^2 \rangle \end{pmatrix}$$
+Most edits go unnoticed. Even at full strength, the yellow tint and cracks are noticed in 17% of pictures, and shifted colours and detail in none. The check looks at the subject and manner, not at such changes. These are image filters, not forgeries.
 
-The eigenvalues $\lambda_1 \geq \lambda_2$ yield:
+## Comparing two pictures
 
-- **Orientation**: $\theta = \frac{1}{2} \arctan\left(\frac{2 J_{xy}}{J_{xx} - J_{yy}}\right)$
-- **Coherence**: $\frac{\lambda_1 - \lambda_2}{\lambda_1 + \lambda_2}$
-- **Energy**: $\sqrt{\lambda_1 + \lambda_2}$
+The command gives the cosine similarity and says how common it is. Pairs by the same artist have a
+median of 0.48, pairs by different artists 0.38, and pairs by different artists in the same style
+0.42. Similarity separates the first two groups with an AUC of 0.76, and the first and third
+with 0.67.
 
-Patch embeddings from DINOv2 are clustered (k-means) to reveal regions of stylistically homogeneous brushwork, potentially corresponding to distinct hands in a workshop painting.
+## Texture
 
-### 4. Style Classification
+Each patch is measured with the structure tensor, which finds the direction in which brightness
+changes most. Marks run at a right angle to that. *Coherence* goes from 0 (no common direction) to
+1 (all marks parallel). *Energy* is the average strength of the changes. These describe the
+photograph and are only comparable between photographs taken and scaled the same way.
 
-The full image is encoded via CLIP, and the resulting embedding is projected through three independent linear heads (period, school, genre). The heads are trained on labelled art-historical corpora and produce calibrated probability distributions over the respective taxonomies.
+## Regions
 
-### 5. Attribution
+Patches are grouped by how alike they look to DINOv2. The number of groups is the one with the best
+silhouette score. If no grouping is clear, the picture is one region.
 
-The query painting's fused embedding (concatenation of CLIP style embedding and mean DINOv2 patch embedding) is compared against a reference gallery of authenticated works using temperature-scaled cosine similarity. Confidence intervals are derived via the normal approximation to the binomial proportion.
+Version 0.2 called the groups "hands" and reported "workshop production". That claim does not
+hold. Of 180 pictures by a single painter, all were split into several regions. When patches from two
+pictures are mixed, the separation tells "two painters" from "two pictures by one painter" with an AUC of
+only 0.63, where 0.5 is guessing.
 
-### 6. Forgery Detection
+## Orazio and Artemisia Gentileschi
 
-A one-class anomaly detector evaluates the Mahalanobis distance of the query embedding from the reference distribution:
+The works come from a list checked against Wikidata in
+[a separate project](https://github.com/ladyFaye1998/The-Gentileschi-Debate-Through-Machine-Eyes).
+Disputed and workshop pictures are left out. A logistic regression is tested on compositions it has
+not seen, twenty times over. The intervals resample whole compositions.
 
-$$D_M(\mathbf{x}) = \sqrt{(\mathbf{x} - \boldsymbol{\mu})^\top \Sigma^{-1} (\mathbf{x} - \boldsymbol{\mu})}$$
+| | Balanced accuracy | 95% interval | AUC |
+|:---|:---:|:---:|:---:|
+| Both models, joined | 85% | 76% to 93% | 0.94 |
+| CLIP | 81% | 71% to 88% | 0.90 |
+| DINOv2 | 83% | 74% to 92% | 0.93 |
+| Image size only (control) | 62% | 50% to 72% | 0.62 |
 
-The distance is normalised to a 0–1 anomaly score via sigmoid transform. Per-dimension z-scores identify which embedding dimensions contribute most to the anomaly. Note that these are raw embedding dimensions, not named interpretable features — they should be read as "this dimension departs significantly," not as evidence about a specific physical property.
+With shuffled labels, a result as good as the joined one appears with *p* = 0.005.
 
-### 7. Explainability
+The reference check, which sees only one painter's works, gives:
 
-Gradient-based saliency maps highlight the image regions the backbone is most sensitive to. The current implementation backpropagates the sum of backbone output features and uses the input-gradient magnitude as a spatial signal — this is a simplified approximation, not class-specific Grad-CAM or true attention rollout. The heatmap is composited over the original artwork at full resolution using the Inferno colourmap — chosen for its perceptual uniformity and warm tonality evocative of gallery lighting. Proper per-verdict Grad-CAM and attention rollout are planned but not yet implemented.
+| References | Own works called unusual | The other's works called unusual |
+|:---|:---:|:---:|
+| Orazio (42 works) | 5% | 2% |
+| Artemisia (56 works) | 4% | 10% |
 
-### 8. Cross-Attention Backbone Fusion (training-time)
+## Dating
 
-The default inference pipeline concatenates CLIP and DINOv2 embeddings. For benchmark fine-tuning, ArtSleuth additionally provides a *style-guided cross-attention* module: CLIP embeddings serve as queries attending over DINOv2 patch tokens, producing fused features where semantic understanding directs structural analysis. This cross-attention architecture is used during end-to-end training (the "Fusion · e2e" benchmark row) but is **not** part of the default inference path.
+`artsleuth.core.temporal.DateModel` estimates a year from an artist's dated works, which you supply. The width of
+the answer comes from leaving out each work in turn. On the Gentileschi works:
 
-The cross-attention mechanism uses multi-head attention (8 heads, 512 internal dim) with a learned temperature parameter that governs the sharpness of attention weights.  An optional residual connection preserves the raw CLIP embedding as a semantic shortcut.
+| Painter | Dated works | Average error | Error of always answering the average year |
+|:---|:---:|:---:|:---:|
+| Orazio | 40 | 4.8 years | 8.0 years |
+| Artemisia | 54 | 8.5 years | 9.6 years |
 
-This architecture is motivated by the observation that knowing a painting is "Baroque" should change *where* you look for attribution evidence — chiaroscuro passages in the former, colour harmonies in the latter.
+The model helps for Orazio. For Artemisia it is barely better than always answering the average year.
 
-### 9. Temporal Style Drift Modelling
+## Explanations
 
-Most art-attribution systems treat an artist as a single static distribution.  ArtSleuth models the evolution of an artist's style over time using Gaussian process regression in a PCA-reduced embedding space.
-
-For each artist with time-stamped reference works, the model:
-
-1. Reduces embedding dimensionality via PCA (up to 20 components).
-2. Fits a GP with RBF + White noise kernel over normalised years.
-3. For a query painting, searches the artist's active period for the year where the GP-predicted embedding is closest to the query.
-4. Computes a plausibility score as $\exp(-d^2 / 2\sigma^2)$ where $\sigma$ is the median reference distance.
-5. Returns a 95% confidence band derived from the GP's predictive variance.
-
-The drift rate — mean embedding distance per decade — provides a single scalar summary of how rapidly an artist's style evolved.
-
-### 10. Hierarchical Workshop Decomposition
-
-Renaissance and Baroque workshops operated as collaborative enterprises where multiple hands contributed to a single painting.  Rather than applying flat k-means clustering (which assumes a fixed number of equal-weight clusters), ArtSleuth uses a variational Bayesian Gaussian mixture model with a Dirichlet process prior.
-
-The Dirichlet process prior allows the model to *infer* the number of distinct hands from the data, rather than requiring it as input.  Components capturing fewer than 5% of patches are pruned as noise.  The largest surviving cluster is labelled "primary hand" (typically the master); smaller clusters are labelled as secondary hands.
-
-Each hand assignment carries a posterior probability, enabling soft boundaries between passages — appropriate given that workshop practices often involved the master retouching an assistant's work.
-
-#### Related work
-
-The PATCH method (Pairwise Assignment Training for Classifying Heterogeneity; arXiv:2502.01912, 2025) addresses the same problem — detecting multiple artistic hands within a single painting — using a supervised-to-unsupervised transfer approach tested on El Greco workshop paintings.  ArtSleuth's DPGMM approach is complementary:
-
-- **PATCH** trains a pairwise similarity model between patches and clusters the resulting similarity matrix.  It excels when microscopic imaging data is available and has been validated on known workshop attributions.
-- **ArtSleuth's DPGMM** operates on frozen backbone embeddings (no training required), infers the number of hands non-parametrically via the Dirichlet process prior, and integrates brushstroke coherence and energy as auxiliary features.  The trade-off is lower spatial resolution but broader applicability — any standard photograph suffices as input.
-
-Both approaches are best understood as screening tools whose outputs should be interpreted alongside traditional connoisseurship.
-
-### 11. Adversarial Forgery Robustness
-
-A forgery detector evaluated only on random perturbations provides limited guarantees.  ArtSleuth includes a robustness testing framework that simulates four categories of historical forgery technique:
-
-1. **Artificial aging** — simulated varnish yellowing, craquelure patterns, and surface wear (cf. Van Meegeren's Bakelite-based aging method).
-2. **Style transfer perturbation** — frequency-domain manipulation and histogram shifting to approximate the colour palette and texture statistics of a target period.
-3. **Material anachronism** — injection of subtle spectral signatures (channel distribution shifts, periodic texture patterns) that mimic modern material tells.
-4. **Composite forgery** — sequential application of all three techniques.
-
-The `RobustnessEvaluator` sweeps across multiple severity levels (0.3, 0.5, 0.7) and reports per-technique detection rates, score deltas, and the overall robustness profile.
-
-## Limitations
-
-- **Training data bias**: Pre-trained backbones encode biases from their training corpora (predominantly Western photographic images). Performance on non-Western painting traditions may be degraded.
-- **Probabilistic, not definitive**: All outputs are statistical estimates. ArtSleuth is a screening tool that informs expert judgement; it does not replace it.
-- **Reference corpus dependency**: Attribution and forgery detection quality scales directly with the size and curation quality of the reference gallery.
+`result.explain()` covers one square of the picture at a time and classifies it again. Bright squares are the
+ones whose loss lowers the probability most. It shows what the classifier uses, not what an art
+historian should look at.
 
 ## References
 
-1. Morelli, G. (1890). *Italian Painters: Critical Studies of Their Works*. John Murray.
-2. Berenson, B. (1902). *The Study and Criticism of Italian Art*. George Bell & Sons.
-3. Ainsworth, M. W. (2005). From Connoisseurship to Technical Art History. *Getty Research Journal*, 159–176.
-4. Wölfflin, H. (1915). *Principles of Art History*.
-5. Schölkopf, B. et al. (2001). Estimating the Support of a High-Dimensional Distribution. *Neural Computation*, 13(7), 1443–1471. [doi:10.1162/089976601750264965](https://doi.org/10.1162/089976601750264965)
-6. Caron, M. et al. (2021). Emerging Properties in Self-Supervised Vision Transformers. *ICCV*. [arXiv:2104.14294](https://arxiv.org/abs/2104.14294)
-7. Radford, A. et al. (2021). Learning Transferable Visual Models from Natural Language Supervision. *ICML*. [arXiv:2103.00020](https://arxiv.org/abs/2103.00020)
-8. Selvaraju, R. R. et al. (2017). Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization. *ICCV*. [doi:10.1109/ICCV.2017.74](https://doi.org/10.1109/ICCV.2017.74)
-9. Oquab, M. et al. (2024). DINOv2: Learning Robust Visual Features without Supervision. *TMLR*. [arXiv:2304.07193](https://arxiv.org/abs/2304.07193)
-10. Vaswani, A. et al. (2017). Attention Is All You Need. *NeurIPS*. [arXiv:1706.03762](https://arxiv.org/abs/1706.03762)
-11. Jose, J. et al. (2025). DINOv2 Meets Text: A Unified Framework for Image- and Pixel-Level Vision-Language Alignment. *CVPR*. [arXiv:2501.00564](https://arxiv.org/abs/2501.00564)
-12. Blei, D. M. & Jordan, M. I. (2006). Variational Inference for Dirichlet Process Mixtures. *Bayesian Analysis*, 1(1), 121–143. [doi:10.1214/06-BA104](https://doi.org/10.1214/06-BA104)
-13. Wynne, F. (2006). *I Was Vermeer*. Bloomsbury.
-14. Albergo, M. S. & Vanden-Eijnden, E. (2025). Stochastic Interpolants with Data-Dependent Couplings. *ICML*.
-15. Anonymous (2025). PATCH: A Deep Learning Method to Assess Heterogeneity of Artistic Practice in Historical Paintings. [arXiv:2502.01912](https://arxiv.org/abs/2502.01912)
+- Johnson, C. R. et al. (2008). Image processing for artist identification. *IEEE Signal Processing Magazine*, 25(4), 37–48. [doi:10.1109/MSP.2008.923513](https://doi.org/10.1109/MSP.2008.923513)
+- Laxhammar, R. & Falkman, G. (2010). Conformal prediction for distribution-independent anomaly detection in streaming vessel data. *Proc. First International Workshop on Novel Data Stream Pattern Mining Techniques*, 47–55. [doi:10.1145/1833280.1833287](https://doi.org/10.1145/1833280.1833287)
+- Lyu, S., Rockmore, D. & Farid, H. (2004). A digital technique for art authentication. *PNAS*, 101(49), 17006–17010. [doi:10.1073/pnas.0406398101](https://doi.org/10.1073/pnas.0406398101)
+- Morelli, G. (1890). *Italian Painters: Critical Studies of Their Works*. John Murray.
+- Oquab, M. et al. (2024). DINOv2: Learning robust visual features without supervision. *TMLR*. [arXiv:2304.07193](https://arxiv.org/abs/2304.07193)
+- Radford, A. et al. (2021). Learning transferable visual models from natural language supervision. *ICML*. [arXiv:2103.00020](https://arxiv.org/abs/2103.00020)
+- WikiArt pictures and labels: [huggan/wikiart](https://huggingface.co/datasets/huggan/wikiart)

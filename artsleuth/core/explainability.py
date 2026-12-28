@@ -1,20 +1,8 @@
-"""
-Interpretable visual explanations for ArtSleuth analyses.
+"""Showing which parts of a picture an answer depends on.
 
-Saying "this painting is 82 % likely Artemisia" without showing *where*
-the model is looking isn't very useful.  Conservators and art historians
-need to see the evidence — the equivalent of a colleague pointing at
-the canvas and saying "look at this passage here."
-
-The current implementation uses **gradient-based saliency**: we
-backpropagate the sum of the backbone's output features and visualise
-the input-gradient magnitude as a spatial heatmap.  This is a
-simplified approximation — not class-specific Grad-CAM and not true
-attention rollout.  It highlights which pixels the backbone is most
-sensitive to, which is useful but coarser than a per-verdict
-explanation.  Proper Grad-CAM (Selvaraju et al., 2017) and attention
-rollout (Abnar & Zuidema, 2020) require hook access to intermediate
-layers; these are planned but not yet implemented.
+Each square of a grid is covered in turn and the picture is classified again.
+Squares that lower the probability of the chosen label when covered are the
+ones the answer leans on.
 """
 
 from __future__ import annotations
@@ -23,196 +11,105 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
-import torch
+
+from artsleuth.models.heads import load_heads
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from PIL import Image
 
-    from artsleuth.config import AnalysisConfig
+    from artsleuth.core.features import Embedder
 
 
-# --- Data Structures --------------------------------------------------------
-
-
-@dataclass
+@dataclass(frozen=True)
 class ExplanationMap:
-    """A spatial attention overlay for a single analysis verdict.
+    """How much each part of a picture supports one label.
 
     Attributes
     ----------
     heatmap:
-        Normalised attention array of shape ``(H, W)`` in [0, 1],
-        at the original image resolution.
-    method:
-        Name of the explanation technique ("saliency" (gradient-based)).
-    target_label:
-        The classification label or verdict this explanation pertains to.
+        One value per pixel from 0 to 1; 1 marks the strongest support.
     composite:
-        The heatmap alpha-blended over the original artwork as an
-        RGBA numpy array, ready for display or saving.
+        The heatmap drawn over the picture.
+    task:
+        ``style``, ``genre`` or ``artist``.
+    label:
+        The label being explained.
+    probability:
+        Probability of that label for the untouched picture.
+    largest_drop:
+        How far the probability falls when the most important square is covered.
     """
 
     heatmap: np.ndarray
-    method: str
-    target_label: str
-    composite: np.ndarray | None = None
+    composite: np.ndarray
+    task: str
+    label: str
+    probability: float
+    largest_drop: float
 
-    def save(self, path: "str | Path", dpi: int = 300) -> None:
-        """Save the composite overlay to disk.
+    def save(self, path: str | Path) -> None:
+        """Save the drawn heatmap as an image."""
+        from PIL import Image
 
-        Parameters
-        ----------
-        path:
-            Output file path (PNG or JPEG).
-        dpi:
-            Resolution for the saved figure.
-        """
-        from artsleuth.utils.visualization import save_heatmap_overlay
-
-        if self.composite is not None:
-            save_heatmap_overlay(self.composite, path, dpi=dpi)
+        Image.fromarray(self.composite).save(path)
 
 
-# --- Engine -----------------------------------------------------------------
+def explain(
+    image: Image.Image,
+    embed: Embedder,
+    *,
+    task: str = "style",
+    label: str | None = None,
+    grid: int = 6,
+) -> ExplanationMap:
+    """Map which parts of a picture support a label.
 
-
-class ExplainabilityEngine:
-    """Generates visual explanations for ArtSleuth analysis results.
-
-    Parameters
-    ----------
-    config:
-        Analysis configuration.
+    The picture is embedded ``grid * grid + 1`` times, so this is slow on a CPU.
     """
+    from PIL import Image as PILImage
 
-    def __init__(self, config: AnalysisConfig) -> None:
-        self._config = config
-        self._device = config.resolve_device()
+    if grid < 2:
+        raise ValueError("grid must be at least 2.")
+    heads = load_heads()
+    if task not in heads:
+        raise ValueError(f"task must be one of {sorted(heads)}.")
+    head = heads[task]
+    image = image.convert("RGB")
+    base = head.probabilities(embed(image).joint)
+    index = int(np.argmax(base)) if label is None else head.labels.index(label)
 
-    # --- Public API ---------------------------------------------------------
+    pixels = np.asarray(image)
+    fill = pixels.reshape(-1, 3).mean(axis=0).astype(np.uint8)
+    xs = np.linspace(0, image.width, grid + 1).round().astype(int)
+    ys = np.linspace(0, image.height, grid + 1).round().astype(int)
+    drops = np.zeros((grid, grid), dtype=np.float32)
+    for row in range(grid):
+        for col in range(grid):
+            covered = pixels.copy()
+            covered[ys[row] : ys[row + 1], xs[col] : xs[col + 1]] = fill
+            probs = head.probabilities(embed(PILImage.fromarray(covered)).joint)
+            drops[row, col] = base[index] - probs[index]
 
-    def gradcam(
-        self,
-        image: "Image.Image",
-        target_label: str = "attribution",
-    ) -> ExplanationMap:
-        """Produce a gradient-based saliency map for the given image.
+    support = np.asarray(np.maximum(drops, 0), dtype=np.float32)
+    top = float(np.max(support))
+    if top > 0:
+        support = support / top
+    resized = PILImage.fromarray(support).resize(image.size, PILImage.Resampling.BILINEAR)
+    heatmap = np.clip(np.asarray(resized, dtype=np.float32), 0, 1)
+    return ExplanationMap(
+        heatmap=heatmap,
+        composite=_overlay(pixels, heatmap),
+        task=task,
+        label=head.labels[index],
+        probability=float(base[index]),
+        largest_drop=top,
+    )
 
-        This is a simplified approximation: we backpropagate the sum of
-        backbone output features and use input-gradient magnitude as the
-        spatial signal.  It is *not* class-specific Grad-CAM.
 
-        Parameters
-        ----------
-        image:
-            RGB artwork image.
-        target_label:
-            The analysis target to explain (used as metadata in the
-            returned ``ExplanationMap``).
+def _overlay(pixels: np.ndarray, heatmap: np.ndarray, alpha: float = 0.5) -> np.ndarray:
+    from matplotlib import colormaps
 
-        Returns
-        -------
-        ExplanationMap
-            Saliency heatmap and composite overlay.
-        """
-        from artsleuth.models.backbones import load_backbone
-        from artsleuth.preprocessing.transforms import prepare_for_backbone
-
-        tensor = prepare_for_backbone(
-            image,
-            self._config.backbone,
-            self._config.max_resolution,
-            enable_art_preprocessing=self._config.enable_art_preprocessing,
-        )
-        tensor = tensor.unsqueeze(0).to(self._device).requires_grad_(True)
-
-        backbone = load_backbone(
-            self._config.backbone,
-            device=self._device,
-            cache_dir=self._config.cache_dir,
-        )
-
-        # Forward pass with gradient tracking
-        features = backbone(tensor)
-        target_score = features.sum()
-        target_score.backward()
-
-        gradients = tensor.grad
-        if gradients is None:
-            heatmap = np.zeros((image.height, image.width), dtype=np.float32)
-        else:
-            # Channel-wise mean of gradient magnitude
-            heatmap = gradients.squeeze(0).abs().mean(dim=0).cpu().numpy()
-            heatmap = self._resize_heatmap(heatmap, image.width, image.height)
-            heatmap = self._normalize(heatmap)
-
-        composite = self._blend_heatmap(image, heatmap)
-
-        return ExplanationMap(
-            heatmap=heatmap,
-            method="saliency",
-            target_label=target_label,
-            composite=composite,
-        )
-
-    def attention_rollout(
-        self,
-        image: "Image.Image",
-        target_label: str = "style",
-    ) -> ExplanationMap:
-        """Produce an attention-rollout map.
-
-        Not yet implemented — requires hook access to intermediate
-        attention weights, which varies by backbone architecture.
-        Contributions welcome.
-
-        Raises
-        ------
-        NotImplementedError
-            Always, until proper attention rollout is implemented.
-        """
-        raise NotImplementedError(
-            "Attention rollout is not yet implemented. "
-            "Use gradcam() for gradient-based saliency maps."
-        )
-
-    # --- Internal Methods ---------------------------------------------------
-
-    @staticmethod
-    def _resize_heatmap(heatmap: np.ndarray, width: int, height: int) -> np.ndarray:
-        """Resize a heatmap to the target dimensions via bilinear interpolation."""
-        from PIL import Image as PILImage
-
-        h_img = PILImage.fromarray((heatmap * 255).astype(np.uint8))
-        h_img = h_img.resize((width, height), PILImage.BILINEAR)
-        return np.array(h_img, dtype=np.float32) / 255.0
-
-    @staticmethod
-    def _normalize(arr: np.ndarray) -> np.ndarray:
-        """Min-max normalise to [0, 1]."""
-        lo, hi = arr.min(), arr.max()
-        if hi - lo < 1e-12:
-            return np.zeros_like(arr)
-        return (arr - lo) / (hi - lo)
-
-    @staticmethod
-    def _blend_heatmap(
-        image: "Image.Image",
-        heatmap: np.ndarray,
-        alpha: float = 0.5,
-    ) -> np.ndarray:
-        """Alpha-blend a heatmap (warm colourmap) over the original image."""
-        import matplotlib.cm as cm
-
-        rgb = np.array(image.convert("RGB"), dtype=np.float32) / 255.0
-
-        # Inferno colourmap — warm tones that feel like gallery lighting
-        # rather than the clinical viridis default
-        colored_heatmap = cm.inferno(heatmap)[..., :3].astype(np.float32)
-
-        blended = (1 - alpha) * rgb + alpha * colored_heatmap
-        blended = np.clip(blended, 0, 1)
-
-        return (blended * 255).astype(np.uint8)
+    colours = colormaps["inferno"](heatmap)[..., :3] * 255
+    return ((1 - alpha) * pixels + alpha * colours).round().astype(np.uint8)

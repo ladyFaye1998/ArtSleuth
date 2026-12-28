@@ -1,68 +1,75 @@
-"""
-Vision-transformer backbone loading and management.
-
-Two backbones, two philosophies:
-
-  * **DINOv2** — pure vision, no language.  Sees texture, brushstroke
-    direction, impasto thickness — all the physical stuff that Morelli
-    cared about.  This is your low-level "hand of the artist" backbone.
-
-  * **CLIP** — vision *plus* language.  Knows that "Baroque" is a thing
-    before it ever sees a Caravaggio.  Perfect for style classification,
-    where the categories are as much cultural agreement as visual reality.
-
-Both load from HuggingFace Hub or torch.hub, cached locally so
-everything works offline once downloaded.  Model size is configurable
-via :class:`~artsleuth.config.BackboneSize`.
-"""
+"""Loading DINOv2 and CLIP from the Hugging Face Hub."""
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import torch
-import torch.nn as nn
+from torch import Tensor, nn
 
 if TYPE_CHECKING:
     from artsleuth.config import BackboneSize, BackboneType
 
-logger = logging.getLogger(__name__)
-
-# --- Size → model-name mappings ---------------------------------------------
-
-_DINO_MODELS: dict[str, str] = {
-    "small": "dinov2_vits14",
-    "base": "dinov2_vitb14",
-    "large": "dinov2_vitl14",
-}
-
-_CLIP_MODELS: dict[str, str] = {
-    "small": "ViT-B/32",
-    "base": "ViT-L/14",
-    "large": "ViT-L/14@336px",
-}
-
-_DINO_HF_FALLBACK: dict[str, str] = {
+DINO_MODELS = {
     "small": "facebook/dinov2-small",
     "base": "facebook/dinov2-base",
     "large": "facebook/dinov2-large",
 }
-
-_CLIP_HF_FALLBACK: dict[str, str] = {
+CLIP_MODELS = {
     "small": "openai/clip-vit-base-patch32",
     "base": "openai/clip-vit-large-patch14",
     "large": "openai/clip-vit-large-patch14-336",
 }
-
-_DINO_DIMS: dict[str, int] = {"small": 384, "base": 768, "large": 1024}
-_CLIP_DIMS: dict[str, int] = {"small": 512, "base": 768, "large": 768}
-
-_BACKBONE_CACHE: dict[str, nn.Module] = {}
+_DINO_DIMS = {"small": 384, "base": 768, "large": 1024}
+_CLIP_DIMS = {"small": 512, "base": 768, "large": 768}
+_CACHE: dict[tuple[str, str, str], nn.Module] = {}
 
 
-# --- Public API -------------------------------------------------------------
+class DinoBackbone(nn.Module):
+    """DINOv2 returning one vector per image, or its patch tokens."""
+
+    def __init__(self, model: nn.Module) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(self, x: Tensor) -> Tensor:
+        """Return the class token, ``(B, D)``."""
+        return self.model(pixel_values=x).last_hidden_state[:, 0].float()
+
+    def patch_tokens(self, x: Tensor) -> Tensor:
+        """Return the patch tokens, ``(B, N, D)``."""
+        return self.model(pixel_values=x).last_hidden_state[:, 1:].float()
+
+
+class ClipBackbone(nn.Module):
+    """CLIP returning projected image vectors, with access to the text side."""
+
+    def __init__(self, model: nn.Module, name: str, cache_dir: Path | None) -> None:
+        super().__init__()
+        self.model = model
+        self._name = name
+        self._cache_dir = cache_dir
+        self._tokenizer = None
+
+    def forward(self, x: Tensor) -> Tensor:
+        """Return projected image embeddings, ``(B, D)``."""
+        pooled = self.model.vision_model(pixel_values=x)[1]
+        return self.model.visual_projection(pooled).float()
+
+    @torch.no_grad()
+    def encode_text(self, texts: list[str]) -> Tensor:
+        """Return unit-length text embeddings, ``(len(texts), D)``."""
+        if self._tokenizer is None:
+            from transformers import CLIPTokenizerFast
+
+            self._tokenizer = CLIPTokenizerFast.from_pretrained(
+                self._name, cache_dir=self._cache_dir
+            )
+        device = next(self.model.parameters()).device
+        tokens = self._tokenizer(texts, return_tensors="pt", padding=True, truncation=True)
+        pooled = self.model.text_model(**tokens.to(device))[1]
+        return nn.functional.normalize(self.model.text_projection(pooled).float(), dim=-1)
 
 
 def load_backbone(
@@ -72,195 +79,36 @@ def load_backbone(
     device: str = "cpu",
     cache_dir: Path | None = None,
 ) -> nn.Module:
-    """Load a pre-trained vision-transformer backbone.
+    """Load a pretrained backbone, reusing it if it is already in memory."""
+    from artsleuth.config import BackboneType
 
-    Loaded models are cached in-process to avoid redundant weight
-    materialisation across analysis stages.
+    key = size.value if size is not None else "base"
+    kind = BackboneType(backbone_type)
+    cached = _CACHE.get((kind.value, key, device))
+    if cached is not None:
+        return cached
 
-    Parameters
-    ----------
-    backbone_type:
-        Backbone architecture to load.
-    size:
-        Model-size variant (small / base / large).  Defaults to
-        ``BackboneSize.BASE`` to match shipped pretrained weights.
-    device:
-        PyTorch device string.
-    cache_dir:
-        Local directory for downloaded weights.
-
-    Returns
-    -------
-    nn.Module
-        A feature-extraction model that accepts a batch of images
-        ``(B, 3, H, W)`` and returns embeddings ``(B, D)``.
-    """
-    from artsleuth.config import BackboneSize, BackboneType
-
-    if size is None:
-        size = BackboneSize.BASE
-    size_key = size.value
-
-    cache_key = f"{backbone_type.value}_{size_key}_{device}"
-    if cache_key in _BACKBONE_CACHE:
-        return _BACKBONE_CACHE[cache_key]
-
-    if backbone_type == BackboneType.DINO_V2:
-        model = _load_dinov2(size_key, device, cache_dir)
-    elif backbone_type == BackboneType.CLIP:
-        model = _load_clip(size_key, device, cache_dir)
-    else:
-        raise ValueError(f"Unsupported backbone: {backbone_type}")
-
-    _BACKBONE_CACHE[cache_key] = model
-    return model
-
-
-def embedding_dim(
-    backbone_type: BackboneType,
-    size: BackboneSize | None = None,
-) -> int:
-    """Return the output embedding dimensionality for a backbone."""
-    from artsleuth.config import BackboneSize, BackboneType
-
-    if size is None:
-        size = BackboneSize.BASE
-    key = size.value
-
-    if backbone_type == BackboneType.DINO_V2:
-        return _DINO_DIMS[key]
-    if backbone_type == BackboneType.CLIP:
-        return _CLIP_DIMS[key]
-    raise ValueError(f"Unsupported backbone: {backbone_type}")
-
-
-# --- Wrapper modules --------------------------------------------------------
-
-
-class _DINOv2Wrapper(nn.Module):
-    """Wraps DINOv2 to return CLS-token embeddings as a plain tensor.
-
-    Handles both torch.hub (returns dict or tensor) and HuggingFace
-    transformers (returns BaseModelOutputWithPooling) output formats.
-    """
-
-    def __init__(self, model: nn.Module) -> None:
-        super().__init__()
-        self.model = model
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        features = self.model(x)
-        if isinstance(features, torch.Tensor):
-            return features
-        if hasattr(features, "last_hidden_state"):
-            return features.last_hidden_state[:, 0, :]
-        if isinstance(features, dict):
-            for key in ("x_norm_clstoken", "cls_token"):
-                val = features.get(key)
-                if val is not None and isinstance(val, torch.Tensor):
-                    return val
-        raise TypeError(f"Unexpected DINOv2 output: {type(features)}")
-
-
-class _CLIPVisualWrapper(nn.Module):
-    """Wraps the OpenAI ``clip`` package model to return image features."""
-
-    def __init__(self, model: nn.Module) -> None:
-        super().__init__()
-        self.model = model
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.model.encode_image(x).float()
-
-
-class _CLIPHFWrapper(nn.Module):
-    """Wraps a HuggingFace ``CLIPModel`` to return projected image features.
-
-    Retains the full model so the text encoder remains available for
-    zero-shot classification.
-    """
-
-    def __init__(self, clip_model: nn.Module) -> None:
-        super().__init__()
-        self.clip_model = clip_model
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        vision_out = self.clip_model.vision_model(pixel_values=x)
-        pooled = vision_out[1] if not isinstance(vision_out, torch.Tensor) else vision_out
-        projected = self.clip_model.visual_projection(pooled)
-        return projected.float()
-
-    def encode_text(
-        self, input_ids: torch.Tensor, attention_mask: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        """Return L2-normalised text embeddings via the CLIP text encoder.
-
-        Manually runs text_model + text_projection to avoid
-        inconsistencies with ``get_text_features`` across transformers
-        versions.
-        """
-        text_out = self.clip_model.text_model(
-            input_ids=input_ids, attention_mask=attention_mask,
-        )
-        pooled = text_out[1] if not isinstance(text_out, torch.Tensor) else text_out
-        projected = self.clip_model.text_projection(pooled)
-        projected = projected.float()
-        return projected / (projected.norm(dim=-1, keepdim=True) + 1e-12)
-
-
-# --- Loader implementations ------------------------------------------------
-
-
-def _load_dinov2(
-    size_key: str, device: str, cache_dir: Path | None,
-) -> nn.Module:
-    hub_name = _DINO_MODELS[size_key]
-    logger.info("Loading DINOv2 backbone (%s)…", hub_name)
-    try:
-        model = torch.hub.load(
-            "facebookresearch/dinov2", hub_name, pretrained=True,
-        )
-    except Exception:
-        hf_name = _DINO_HF_FALLBACK[size_key]
-        logger.warning(
-            "torch.hub load failed; falling back to HuggingFace (%s).",
-            hf_name,
-        )
+    backbone: nn.Module
+    if kind is BackboneType.DINO_V2:
         from transformers import AutoModel
 
-        model = AutoModel.from_pretrained(
-            hf_name,
-            cache_dir=str(cache_dir) if cache_dir else None,
-        )
-
-    wrapper = _DINOv2Wrapper(model)
-    wrapper.eval()
-    return wrapper.to(device)
-
-
-def _load_clip(
-    size_key: str, device: str, cache_dir: Path | None,
-) -> nn.Module:
-    clip_name = _CLIP_MODELS[size_key]
-    logger.info("Loading CLIP backbone (%s)…", clip_name)
-    try:
-        import clip
-
-        model, _ = clip.load(clip_name, device=device)
-        wrapper = _CLIPVisualWrapper(model)
-        wrapper.eval()
-        return wrapper
-    except Exception:
-        hf_name = _CLIP_HF_FALLBACK[size_key]
-        logger.info(
-            "openai-clip unavailable; using HuggingFace (%s).", hf_name,
-        )
+        backbone = DinoBackbone(AutoModel.from_pretrained(DINO_MODELS[key], cache_dir=cache_dir))
+    else:
         from transformers import CLIPModel
 
-        model = CLIPModel.from_pretrained(
-            hf_name,
-            cache_dir=str(cache_dir) if cache_dir else None,
-        )
-        wrapper = _CLIPHFWrapper(model)
-        wrapper.eval()
-        return wrapper.to(device)
+        name = CLIP_MODELS[key]
+        model = CLIPModel.from_pretrained(name, cache_dir=cache_dir)
+        backbone = ClipBackbone(model, name, cache_dir)
+
+    backbone = backbone.eval().requires_grad_(False).to(device)
+    _CACHE[(kind.value, key, device)] = backbone
+    return backbone
+
+
+def embedding_dim(backbone_type: BackboneType, size: BackboneSize | None = None) -> int:
+    """Return the length of the vector a backbone produces."""
+    from artsleuth.config import BackboneType
+
+    key = size.value if size is not None else "base"
+    dims = _DINO_DIMS if BackboneType(backbone_type) is BackboneType.DINO_V2 else _CLIP_DIMS
+    return dims[key]

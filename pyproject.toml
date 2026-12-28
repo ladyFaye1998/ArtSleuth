@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "artsleuth"
-version = "0.2.1"
-description = "Computational Art Analysis Framework — Brushstroke analysis, style attribution, anomaly screening, and interpretable visual explanations powered by vision transformers."
+version = "0.3.0"
+description = "Measure and compare photographs of paintings: style, similar artists, texture, and a check against an artist's known works."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -15,14 +15,12 @@ authors = [
 keywords = [
     "art-analysis",
     "computer-vision",
-    "forgery-detection",
     "brushstroke-analysis",
     "style-attribution",
     "vision-transformers",
     "art-history",
     "cultural-heritage",
     "deep-learning",
-    "explainable-ai",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -51,24 +49,18 @@ dependencies = [
     "rich>=13.0",
     "pydantic>=2.0",
     "huggingface-hub>=0.20",
-    "matplotlib>=3.7",
+    "matplotlib>=3.8",
 ]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.0"]
-web = [
-    "gradio>=5.0",
-    "plotly>=5.18",
-]
-benchmarks = [
-    "datasets>=2.16",
-]
+web = ["gradio>=5.0,<6"]
+benchmarks = ["pyarrow>=14"]
 dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
     "ruff>=0.4",
     "mypy>=1.8",
-    "pre-commit>=3.6",
 ]
 all = ["artsleuth[mcp,web,benchmarks,dev]"]
 
@@ -80,6 +72,9 @@ Homepage = "https://github.com/ladyFaye1998/ArtSleuth"
 Documentation = "https://github.com/ladyFaye1998/ArtSleuth/tree/main/docs"
 Repository = "https://github.com/ladyFaye1998/ArtSleuth"
 Issues = "https://github.com/ladyFaye1998/ArtSleuth/issues"
+
+[tool.hatch.build.targets.sdist]
+include = ["/artsleuth", "/tests", "/docs", "/README.md", "/LICENSE", "/CITATION.cff", "/CHANGELOG.md"]
 
 [tool.ruff]
 target-version = "py310"
@@ -94,9 +89,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["ANN001", "ANN202"]
-"web/*" = ["ANN001", "ANN202"]
-"examples/*" = ["E402"]
+"tests/*" = ["ANN001", "ANN201", "ANN202"]
+"artsleuth/benchmarks/*" = ["E501"]
+"artsleuth/web/theme.py" = ["E501"]
+"examples/*" = ["ANN", "E402"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["artsleuth"]
@@ -113,13 +109,14 @@ disallow_untyped_decorators = false
 module = [
     "torch.*",
     "torchvision.*",
+    "transformers.*",
     "PIL.*",
     "sklearn.*",
     "scipy.*",
     "mcp.*",
     "matplotlib.*",
-    "plotly.*",
     "gradio.*",
+    "pyarrow.*",
 ]
 ignore_missing_imports = true
 follow_imports = "skip"
@@ -128,12 +125,11 @@ follow_imports = "skip"
 module = [
     "artsleuth.models.backbones",
     "artsleuth.models.fusion",
-    "artsleuth.models.heads",
-    "artsleuth.core.explainability",
-    "artsleuth.preprocessing.patches",
+    "artsleuth.benchmarks.evaluate",
+    "artsleuth.web.*",
 ]
-disable_error_code = ["misc", "type-arg", "assignment", "attr-defined"]
+disable_error_code = ["misc", "type-arg", "no-any-return", "index", "type-var"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v --tb=short"
+addopts = "--tb=short"

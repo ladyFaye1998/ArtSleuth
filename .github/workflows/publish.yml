@@ -1,0 +1,49 @@
+name: Publish
+
+# Started by hand. The demo needs a repository secret named HF_TOKEN.
+# PyPI needs this file registered as a trusted publisher of the project.
+on:
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: Update the Hugging Face demo
+        type: boolean
+        default: true
+      pypi:
+        description: Publish to PyPI
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    if: inputs.demo
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install huggingface-hub
+      - run: python deploy_space.py
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+
+  pypi:
+    if: inputs.pypi
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1

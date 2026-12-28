@@ -1,55 +1,42 @@
 # Contributing to ArtSleuth
 
-Thank you for considering a contribution. This project sits at the intersection of art history and machine learning, and contributions from either side — whether correcting a Wölfflin citation or optimising a CUDA kernel — are equally valued.
+Corrections from art historians are as welcome as code.
 
-## How to Contribute
+## Reporting a problem
 
-### Reporting Issues
+Open a [GitHub issue](https://github.com/ladyFaye1998/ArtSleuth/issues) and choose a template. Include your Python and PyTorch versions, the image if you may share it, and the full error message.
 
-Open a [GitHub Issue](https://github.com/ladyFaye1998/ArtSleuth/issues) using the appropriate template. Be specific: include Python and PyTorch versions, the image you were analysing (if shareable), and the full traceback.
+## Proposing a change
 
-### Proposing Changes
+1. Fork the repository and create a branch from `main`.
+2. Install it for development: `pip install -e ".[dev]"`
+3. Write tests for what you change.
+4. Run `ruff check .`, `mypy artsleuth` and `pytest`.
+5. Open a pull request that says what changed and why.
 
-1. **Fork** the repository and create a feature branch from `main`.
-2. **Install** in development mode: `pip install -e ".[dev]"`
-3. **Write code** that follows the existing conventions:
-   - Full type hints on all public functions.
-   - Docstrings in NumPy style with art-historical context where relevant.
-   - Section headers with `# ---` for visual navigation.
-4. **Write tests** covering new functionality.
-5. **Lint and type-check**: `ruff check .` and `mypy artsleuth`
-6. **Open a Pull Request** with a clear description of *what* and *why*.
+## Where help is most useful
 
-### Areas Especially Welcome
-
-| Area | What's Needed |
+| Area | What is needed |
 |------|---------------|
-| **Reference corpora** | Curated, well-attributed image sets for specific artists or periods. Provenance documentation is essential. |
-| **Preprocessing** | Transforms for non-Western painting traditions (ink wash, ukiyo-e, miniature painting) that the current Western-easel-focused pipeline may handle poorly. |
-| **Evaluation benchmarks** | Standardised test sets with known attributions for quantitative evaluation. |
-| **Temporal references** | Dated, attributed works for training the temporal style drift model. More data points per artist improve the GP regression. |
-| **Web UI** | Gradio component improvements, accessibility, and visualisation refinements. |
-| **Documentation** | Improving methodology docs, adding tutorials, translating to other languages. |
-| **Art-historical review** | Ensuring the taxonomy, terminology, and interpretive framing remain academically defensible. |
+| **Reference works** | Image sets with secure attributions and documented sources, for one artist or one workshop. |
+| **Known forgeries and copies** | Documented examples with images that may be shared. ArtSleuth has never been tested on a real forgery. |
+| **Other painting traditions** | WikiArt is mostly Western easel painting. Tests on ink painting, ukiyo-e or miniatures would show where the tool fails. |
+| **Web demo** | Accessibility and clearer result displays. |
+| **Art-historical review** | Checking the terms, the examples and the way results are worded. |
 
-### Code Style
+## Claims and numbers
 
-- **Tone**: Straightforward and clear. Comments should explain *why* a choice was made, not narrate what the code does. Art-historical references are welcome where they genuinely help a reader understand a design decision.
-- **Formatting**: Enforced by Ruff. Line length is 100 characters.
-- **Naming**: Classes are `PascalCase`, functions and variables are `snake_case`. Prefer descriptive names over abbreviations — `coherence` over `coh`.
+- Every number in the README, the method page and the website comes from `artsleuth/benchmarks/results.json`. If a change affects results, run the benchmark again and update the text.
+- Compare a new method with a simple one on the same split before calling it better.
+- Do not describe a result as proof of who painted a picture or of whether it is genuine.
+- Respect the rights and the cultural context of the pictures you use.
 
-### Ethical Guidelines
+## Code style
 
-ArtSleuth is a *screening tool*. Attribution and forgery detection produce probabilistic assessments that should inform — never replace — expert judgement. When writing documentation or communicating results:
+- Public functions have type hints and a docstring.
+- Comments explain why, not what.
+- Ruff formats the code. Lines are at most 100 characters.
 
-- Use hedging language: "consistent with", "suggests", "warrants further examination".
-- Never claim definitive authentication or condemnation of an artwork.
-- Respect intellectual property and cultural sensitivity in reference corpora.
+## Conduct
 
-## Code of Conduct
-
-Treat every contributor — art historian, engineer, student — with respect and curiosity. Disagreements about methodology are welcome; personal attacks are not.
-
----
-
-*Every contribution is a brushstroke in the larger picture.*
+Treat every contributor with respect. Disagreement about methods is welcome. Personal attacks are not.

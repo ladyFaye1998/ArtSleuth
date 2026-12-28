@@ -1,224 +1,58 @@
-"""
-Publication-quality visualization utilities.
-
-Gallery-warm colour palette with muted backgrounds, designed to produce
-figures suitable for catalogue essays, conservation reports, and academic
-publications without additional styling.
-"""
+"""Figures for one analysed picture."""
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from artsleuth.utils.io import load_image
+
 if TYPE_CHECKING:
-    from PIL import Image
+    from pathlib import Path
 
-    from artsleuth.core.brushstroke import BrushstrokeReport
     from artsleuth.core.pipeline import AnalysisResult
-    from artsleuth.core.style import StyleReport
+
+BACKGROUND, INK = "#f7f5f2", "#1A2E48"
+STYLE_COLOUR, ARTIST_COLOUR = "#b8912b", "#b5566b"
 
 
-# --- Colour Palette (gallery-warm) ------------------------------------------
+def render_analysis_summary(result: AnalysisResult, path: str | Path, *, dpi: int = 200) -> None:
+    """Save the picture, its regions, and the style and artist probabilities."""
+    # A figure of its own avoids changing the plotting backend of the caller.
+    from matplotlib.figure import Figure
 
-PALETTE = {
-    "background": "#f7f5f2",
-    "ink": "#1A2E48",
-    "rose": "#D4899A",
-    "blue": "#9DC0D8",
-    "gold": "#d4af37",
-    "cream": "#faf8f5",
-}
-
-
-# --- Public API -------------------------------------------------------------
-
-
-def save_heatmap_overlay(
-    composite: np.ndarray,
-    path: str | Path,
-    *,
-    dpi: int = 300,
-) -> None:
-    """Save a heatmap composite image to disk.
-
-    Parameters
-    ----------
-    composite:
-        RGB or RGBA numpy array.
-    path:
-        Output file path.
-    dpi:
-        Resolution for rasterised output.
-    """
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    fig, ax = plt.subplots(figsize=(12, 8), facecolor=PALETTE["background"])
-    ax.imshow(composite)
-    ax.axis("off")
-    fig.tight_layout(pad=0)
-    fig.savefig(str(path), dpi=dpi, bbox_inches="tight", facecolor=fig.get_facecolor())
-    plt.close(fig)
-
-
-def plot_style_distribution(
-    style_report: "StyleReport",
-    path: str | Path,
-    *,
-    dpi: int = 300,
-) -> None:
-    """Plot a horizontal bar chart of style predictions.
-
-    Parameters
-    ----------
-    style_report:
-        Style classification report.
-    path:
-        Output file path.
-    dpi:
-        Output resolution.
-    """
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    fig, axes = plt.subplots(1, 3, figsize=(18, 6), facecolor=PALETTE["background"])
-
-    colors = [PALETTE["rose"], PALETTE["blue"], PALETTE["gold"]]
-    axis_data = [
-        ("Period", style_report.period),
-        ("School", style_report.school),
-        ("Genre", style_report.technique),
-    ]
-
-    for ax, color, (title, pred) in zip(axes, colors, axis_data):
-        labels = [label for label, _ in pred.top_k]
-        scores = [score for _, score in pred.top_k]
-
-        ax.barh(labels[::-1], scores[::-1], color=color, edgecolor=PALETTE["ink"], linewidth=0.5)
-        ax.set_xlim(0, 1)
-        ax.set_title(title, fontsize=14, color=PALETTE["ink"], fontweight="bold")
-        ax.tick_params(colors=PALETTE["ink"])
-        ax.set_facecolor(PALETTE["background"])
-        for spine in ax.spines.values():
-            spine.set_color(PALETTE["ink"])
-
-    fig.tight_layout()
-    fig.savefig(str(path), dpi=dpi, bbox_inches="tight", facecolor=fig.get_facecolor())
-    plt.close(fig)
-
-
-def plot_brushstroke_map(
-    report: "BrushstrokeReport",
-    original_image: "Image",
-    path: str | Path,
-    *,
-    dpi: int = 300,
-) -> None:
-    """Overlay brushstroke cluster assignments onto the original artwork.
-
-    Parameters
-    ----------
-    report:
-        Brushstroke analysis report.
-    original_image:
-        Original artwork image.
-    path:
-        Output file path.
-    dpi:
-        Output resolution.
-    """
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    import matplotlib.patches as mpatches
-
-    fig, ax = plt.subplots(figsize=(12, 8), facecolor=PALETTE["background"])
-    ax.imshow(np.array(original_image))
-
-    cluster_colors = ["#D4899A", "#9DC0D8", "#d4af37", "#7c2d12"]
-
-    if report.cluster_labels is not None:
-        for desc, label in zip(report.descriptors, report.cluster_labels):
-            x, y, w, h = desc.bbox
-            color = cluster_colors[int(label) % len(cluster_colors)]
-            rect = mpatches.Rectangle(
-                (x, y), w, h,
-                linewidth=1.5,
-                edgecolor=color,
-                facecolor=color,
-                alpha=0.25,
-            )
-            ax.add_patch(rect)
-
-    ax.axis("off")
-    ax.set_title("Brushstroke Cluster Map", fontsize=14, color=PALETTE["ink"])
-    fig.tight_layout()
-    fig.savefig(str(path), dpi=dpi, bbox_inches="tight", facecolor=fig.get_facecolor())
-    plt.close(fig)
-
-
-def render_analysis_summary(
-    result: "AnalysisResult",
-    path: str | Path,
-    *,
-    dpi: int = 300,
-) -> None:
-    """Render a multi-panel summary figure for a complete analysis.
-
-    Combines the original artwork, style distribution, brushstroke
-    cluster map, and attribution ranking into a single composite
-    suitable for presentations or reports.
-
-    Parameters
-    ----------
-    result:
-        Complete ArtSleuth analysis result.
-    path:
-        Output file path.
-    dpi:
-        Output resolution.
-    """
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from PIL import Image as PILImage
-
-    fig = plt.figure(figsize=(20, 10), facecolor=PALETTE["background"])
-
-    # Left panel — original artwork
-    ax_img = fig.add_subplot(1, 2, 1)
-    original = PILImage.open(result.image_path).convert("RGB")
-    ax_img.imshow(np.array(original))
-    ax_img.set_title("Original", fontsize=14, color=PALETTE["ink"])
-    ax_img.axis("off")
-
-    # Right panel — textual summary
-    ax_text = fig.add_subplot(1, 2, 2)
-    ax_text.axis("off")
-    ax_text.set_facecolor(PALETTE["background"])
-
-    summary_text = result.summary()
-    ax_text.text(
-        0.05,
-        0.95,
-        summary_text,
-        transform=ax_text.transAxes,
-        fontsize=12,
-        verticalalignment="top",
-        fontfamily="serif",
-        color=PALETTE["ink"],
-        linespacing=1.8,
+    picture = np.asarray(load_image(result.image_path))
+    figure = Figure(figsize=(16, 9), facecolor=BACKGROUND, layout="constrained")
+    axes = figure.subplots(2, 2, width_ratios=[1, 1])
+    axes[0, 0].imshow(picture)
+    axes[0, 0].set_title("Picture", color=INK)
+    axes[1, 0].imshow(picture)
+    regions = np.ma.masked_less(result.regions.region_map, 0)
+    axes[1, 0].imshow(regions, cmap="tab10", alpha=0.45, vmin=0, vmax=9, interpolation="nearest")
+    axes[1, 0].set_title("Regions that look alike (content, not painters)", color=INK)
+    for axis in axes[:, 0]:
+        axis.axis("off")
+    _bars(axes[0, 1], "Style probability", result.style.style.top_k, STYLE_COLOUR)
+    _bars(
+        axes[1, 1],
+        f"Similarity ranking among {result.attribution.n_known_artists} known artists",
+        [(c.artist, c.probability) for c in result.attribution.candidates],
+        ARTIST_COLOUR,
     )
+    if result.screening is not None:
+        figure.supxlabel(result.screening.note, color=INK, fontsize=11, wrap=True)
+    figure.savefig(str(path), dpi=dpi, facecolor=BACKGROUND)
 
-    fig.tight_layout()
-    fig.savefig(str(path), dpi=dpi, bbox_inches="tight", facecolor=fig.get_facecolor())
-    plt.close(fig)
+
+def _bars(axis: Any, title: str, items: list[tuple[str, float]], colour: str) -> None:
+    labels = [label for label, _ in items][::-1]
+    values = [value for _, value in items][::-1]
+    axis.barh(labels, values, color=colour)
+    for row, value in enumerate(values):
+        axis.text(value + 0.01, row, f"{value:.0%}", va="center", color=INK)
+    axis.set(xlim=(0, 1.1), facecolor=BACKGROUND, xticks=[])
+    axis.set_title(title, color=INK)
+    axis.tick_params(colors=INK, length=0)
+    for side in axis.spines.values():
+        side.set_visible(False)

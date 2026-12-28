@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ArtSleuth — Computational Art Analysis</title>
-<meta name="description" content="Where connoisseurship meets computation. A framework fusing vision transformers with centuries of art-historical method.">
+<title>ArtSleuth: measure and compare paintings</title>
+<meta name="description" content="Measure and compare photographs of paintings: style, similar artists, texture, and a check against an artist's known works.">
 <meta name="author" content="ladyFaye1998">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%231a1714' stroke='%23c9a84c' stroke-width='4'/><text x='50' y='62' font-family='serif' font-size='40' font-weight='700' fill='%23c9a84c' text-anchor='middle'>A</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -279,10 +279,11 @@ body {
 .dc-bl { bottom: -1px; left: -1px; transform: scaleY(-1); }
 .dc-br { bottom: -1px; right: -1px; transform: scale(-1); }
 .s-demo-frame iframe { width: 100%; height: 560px; border: none; display: block; position: relative; z-index: 1; }
+.s-demo-frame img { width: 100%; max-height: 560px; object-fit: contain; display: block; position: relative; z-index: 1; }
 .demo-note {
-  position: absolute; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
-  font-family: var(--fd); font-size: .8rem;
-  color: var(--parchment-d); opacity: .6;
+  position: absolute; bottom: 5.2rem; left: 50%; transform: translateX(-50%);
+  font-family: var(--fd); font-size: .95rem;
+  color: var(--parchment); opacity: .9;
   font-style: italic; white-space: nowrap;
 }
 
@@ -426,14 +427,14 @@ body {
 .bench-tbl td:first-child { text-align: left; font-weight: 500; color: var(--parchment); }
 .bench-tbl .hl { background: rgba(201,168,76,.05); }
 .bench-tbl .hl td { font-weight: 600; color: var(--gold); }
-.bench-note { font-size: .65rem; color: var(--parchment-d); opacity: .5; text-align: center; font-style: italic; margin-top: .5rem; }
+.bench-note { font-size: .7rem; color: var(--parchment-d); opacity: .85; text-align: center; font-style: italic; margin-top: .5rem; }
 
 /* ── Scene 5: Install ── */
 .s-install { gap: 2rem; padding: 2rem; }
 .install-col { flex: 1; max-width: 420px; }
 .install-col h3 { font-family: var(--fc); font-size: .85rem; font-weight: 600; letter-spacing: .04em; color: var(--gold); margin-bottom: .6rem; }
 .code-block {
-  background: rgba(26,23,20,.75); backdrop-filter: blur(20px);
+  background: rgba(26,23,20,.9); backdrop-filter: blur(20px);
   border: 1px solid rgba(201,168,76,.12);
   border-left: 3px solid var(--gold-d);
   padding: 1.1rem 1.3rem;
@@ -441,10 +442,10 @@ body {
   line-height: 1.9; color: var(--parchment-d);
   overflow-x: auto; position: relative;
 }
-.code-block .cmt { color: var(--sepia); }
+.code-block .cmt { color: #b3a58c; }
 .code-block .hl { color: var(--gold); }
-.code-block .str { color: var(--warm-red); }
-.code-block .kw { color: var(--sepia); }
+.code-block .str { color: #e0a184; }
+.code-block .kw { color: var(--gold); }
 .copy-btn {
   position: absolute; top: .5rem; right: .5rem;
   background: rgba(201,168,76,.08); border: 1px solid rgba(201,168,76,.15);
@@ -546,6 +547,7 @@ body {
   .s-demo { flex-direction: column; align-items: center; }
   .s-demo-text { flex: none; text-align: center; }
   .s-demo-frame { max-width: 100%; }
+  .s-demo-frame:has(img) { flex: none; width: 100%; }
   .s-demo-frame iframe { height: 400px; }
   .cap-card { width: 300px; }
   .meth-panel { width: 95vw; padding: 1.5rem; }
@@ -559,13 +561,21 @@ body {
   .footer-links { gap: .4rem 1rem; }
   .nav-dots { display: none; }
   .scroll-indicator { bottom: 1rem; }
-  .demo-note { font-size: .65rem; }
+  .demo-note { font-size: .8rem; }
 }
 @media (max-width: 400px) {
   .s-opening .badges { gap: .2rem; }
   .s-opening .badge { font-size: .5rem; padding: .2rem .5rem; }
   .cap-card { width: 260px; padding: 1.2rem; }
 }
+  .refs-panel a, .footer-bottom a { color: var(--gold); opacity: 1; }
+  .footer-bottom p { opacity: .8; }
+  @media (max-width: 600px) {
+    /* Phones: keep the three accuracy columns, leave the class averages to the linked page */
+    .bench-tbl th:nth-child(3), .bench-tbl td:nth-child(3),
+    .bench-tbl th:nth-child(5), .bench-tbl td:nth-child(5),
+    .bench-tbl th:nth-child(7), .bench-tbl td:nth-child(7), .bench-note .wide-only { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -595,9 +605,9 @@ body {
     <span></span><span></span><span></span>
   </button>
   <ul class="navbar-links" id="navLinks">
-    <li><a href="#" data-target="0.12">Demo</a></li>
-    <li><a href="#" data-target="0.25">Capabilities</a></li>
-    <li><a href="#" data-target="0.42">Methodology</a></li>
+    <li><a href="#" data-target="0.12">Example</a></li>
+    <li><a href="#" data-target="0.25">Tools</a></li>
+    <li><a href="#" data-target="0.42">Method</a></li>
     <li><a href="#" data-target="0.68">Results</a></li>
     <li><a href="#" data-target="0.78">Install</a></li>
     <li><a href="#" data-target="0.87">References</a></li>
@@ -633,166 +643,129 @@ body {
 
     <!-- Scene 0: Opening -->
     <div class="scene s-opening" id="sc-opening" data-enter="0" data-exit="0.12" data-from="center">
-      <div class="overline">Computational Art Analysis</div>
+      <div class="overline">Art history, measured</div>
       <h1>ArtSleuth</h1>
-      <p class="subtitle">Where connoisseurship meets computation</p>
-      <p class="desc">A framework formalising what connoisseurs have done for centuries &mdash; examining the physical evidence a painter leaves on canvas &mdash; using self-supervised vision transformers, Bayesian inference, and cross-attention fusion.</p>
+      <p class="subtitle">Measure and compare photographs of paintings</p>
+      <p class="desc">ArtSleuth names a painting&rsquo;s style, finds the known artists it resembles, and checks whether it stands out from one artist&rsquo;s known works. It also says how often each answer is wrong.</p>
       <div class="badges">
-        <span class="badge">Python 3.10+</span><span class="badge">PyTorch</span>
-        <span class="badge">DINOv2 + CLIP</span><span class="badge">Cross-Attention</span>
-        <span class="badge">Gaussian Process</span><span class="badge">Bayesian Mixture</span>
-        <span class="badge">MCP Server</span><span class="badge">MIT Licence</span>
+        <span class="badge">Python 3.10+</span><span class="badge">DINOv2 + CLIP</span>
+        <span class="badge">Web demo</span><span class="badge">Command line</span>
+        <span class="badge">MCP server</span><span class="badge">MIT licence</span>
       </div>
     </div>
 
     <!-- Scene 1: Demo -->
     <div class="scene s-demo" id="sc-demo" data-enter="0.12" data-exit="0.25" data-from="right">
       <div class="s-demo-text" data-from="left">
-        <div class="label">Live Demo</div>
-        <h2>Analyse Any Painting</h2>
-        <p>Upload an artwork for style classification, artist attribution, forgery screening, workshop decomposition, and temporal dating.</p>
+        <div class="label">Example</div>
+        <h2>One painting, analysed</h2>
+        <p>Artemisia Gentileschi painted this. She is not among the artists it knows, so it names the closest ones.</p>
       </div>
       <div class="s-demo-frame">
         <div class="demo-corner dc-tl"><svg><use href="#corner-ornament"/></svg></div>
         <div class="demo-corner dc-tr"><svg><use href="#corner-ornament"/></svg></div>
         <div class="demo-corner dc-bl"><svg><use href="#corner-ornament"/></svg></div>
         <div class="demo-corner dc-br"><svg><use href="#corner-ornament"/></svg></div>
-        <iframe src="https://ladyfaye1998-artsleuth.hf.space" title="ArtSleuth Live Demo" loading="lazy"
-                allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-popups allow-forms"></iframe>
+        <img src="assets/example.png" alt="ArtSleuth results for one painting" loading="lazy">
       </div>
-      <div class="demo-note">CPU inference &mdash; first analysis may take a moment while models load</div>
+      <div class="demo-note"><a href="https://colab.research.google.com/github/ladyFaye1998/ArtSleuth/blob/main/examples/demo.ipynb" target="_blank" rel="noopener" style="color:var(--gold)">Try your own pictures in Google Colab</a></div>
     </div>
 
     <!-- Scene 2: Capabilities -->
     <div class="scene s-cap" id="sc-cap" data-enter="0.25" data-exit="0.42">
       <div class="cap-header">
-        <div class="label">Capabilities</div>
-        <h2>Six Analytical Axes</h2>
+        <div class="label">What it does</div>
+        <h2>Six Tools</h2>
       </div>
-      <div class="cap-card" data-cap="0" style="top:22%;left:5%"><h3>Brushstroke Analysis</h3><p>Structure-tensor analysis and coherence clustering reveal characteristic facture through patch-level DINOv2 embeddings.</p><div class="tags"><span class="tag">Structure Tensor</span><span class="tag">DINOv2</span><span class="tag">K-Means</span></div></div>
-      <div class="cap-card" data-cap="1" style="top:18%;right:5%"><h3>Style Classification</h3><p>Multi-axis classification along period, school, and genre using CLIP embeddings projected through independently trained linear heads.</p><div class="tags"><span class="tag">CLIP ViT-L/14</span><span class="tag">Multi-Axis</span><span class="tag">Calibrated</span></div></div>
-      <div class="cap-card" data-cap="2" style="top:45%;left:3%"><h3>Artist Attribution</h3><p>Cosine-similarity ranking against a reference gallery with Bayesian confidence intervals and temporal cross-validation.</p><div class="tags"><span class="tag">Cosine Similarity</span><span class="tag">Bayesian CI</span></div></div>
-      <div class="cap-card" data-cap="3" style="top:42%;right:3%"><h3>Anomaly Screening</h3><p>One-class anomaly detection via Mahalanobis distance with per-dimension z-scores, stress-tested against adversarial forgery.</p><div class="tags"><span class="tag">Mahalanobis</span><span class="tag">Adversarial</span><span class="tag">Z-Score</span></div></div>
-      <div class="cap-card" data-cap="4" style="top:68%;left:5%"><h3>Workshop Decomposition</h3><p>DPGMM infers how many distinct hands contributed to a painting without requiring the number as input.</p><div class="tags"><span class="tag">DPGMM</span><span class="tag">Bayesian</span><span class="tag">Non-parametric</span></div></div>
-      <div class="cap-card" data-cap="5" style="top:65%;right:5%"><h3>Temporal Dating</h3><p>Gaussian process regression over dated embeddings estimates when an undated work was most likely produced.</p><div class="tags"><span class="tag">Gaussian Process</span><span class="tag">Style Drift</span><span class="tag">PCA</span></div></div>
+      <div class="cap-card" data-cap="0" style="top:22%;left:5%"><h3>Style and genre</h3><p>Names one of 27 styles and 10 genres, with a probability for each.</p><div class="tags"><span class="tag">27 styles</span><span class="tag">CLIP + DINOv2</span></div></div>
+      <div class="cap-card" data-cap="1" style="top:18%;right:5%"><h3>Similar artists</h3><p>Ranks 128 known artists, and says when the picture stands out from the first one&rsquo;s works.</p><div class="tags"><span class="tag">Ranking</span><span class="tag">Reference check</span></div></div>
+      <div class="cap-card" data-cap="2" style="top:45%;left:3%"><h3>Check against an artist</h3><p>Says how many of the artist&rsquo;s known works look at least as unusual. You can use your own reference works.</p><div class="tags"><span class="tag">Shipped references</span><span class="tag">Your references</span></div></div>
+      <div class="cap-card" data-cap="3" style="top:42%;right:3%"><h3>Texture</h3><p>Measures the direction and strength of the marks, patch by patch.</p><div class="tags"><span class="tag">Direction</span><span class="tag">Coherence</span><span class="tag">Energy</span></div></div>
+      <div class="cap-card" data-cap="4" style="top:68%;left:5%"><h3>Regions</h3><p>Shows which parts of a picture look alike. They follow what is painted, not who painted it.</p><div class="tags"><span class="tag">Region map</span></div></div>
+      <div class="cap-card" data-cap="5" style="top:65%;right:5%"><h3>Explanations</h3><p>Covers one square at a time to show which parts an answer depends on.</p><div class="tags"><span class="tag">Heatmap</span></div></div>
     </div>
 
     <!-- Scene 3: Methodology -->
     <div class="scene s-meth" id="sc-meth" data-enter="0.42" data-exit="0.68">
       <div class="meth-panel">
         <div class="meth-block" data-meth="0">
-          <div class="label">Methodology</div>
-          <h3>The Morellian Tradition</h3>
-          <p class="dropcap">In the 1870s, Giovanni Morelli proposed that attribution should focus on incidental details &mdash; the shape of fingernails, the curl of earlobes, the rendering of drapery folds. These peripheral passages reveal the artist&rsquo;s hand more reliably than any consciously composed focal passage.</p>
-          <p style="margin-top:.5rem">ArtSleuth formalises the Morellian intuition as a <strong>feature-extraction problem</strong>: the &ldquo;incidental details&rdquo; correspond to the low-level textural features that self-supervised vision transformers encode.</p>
+          <div class="label">Background</div>
+          <h3>Small habits give painters away</h3>
+          <p class="dropcap">In the 1870s, Giovanni Morelli argued that painters reveal themselves in small habits, such as how they draw an ear or a fold of cloth, more than in the composition.</p><p style="margin-top:.5rem">Programs can measure such traces in photographs. They also react to the subject, the period and the lighting, so the results need care.</p>
         </div>
         <div class="meth-block" data-meth="1">
-          <div class="label">Dual Backbone</div>
-          <h3>DINOv2 &amp; CLIP</h3>
-          <p><strong>DINOv2</strong> learns visual representations without labelled data via self-distillation. The resulting feature space encodes texture, directionality, and granularity &mdash; the physical surface qualities that connoisseurs evaluate.</p>
-          <p style="margin-top:.5rem"><strong>CLIP</strong> encodes images and text in a shared embedding space. Critical for style classification, where categories like &ldquo;Baroque&rdquo; are culturally constructed labels.</p>
+          <div class="label">Step 1</div>
+          <h3>A picture becomes numbers</h3>
+          <p>Two image models look at each picture. <strong>CLIP</strong> learned from pictures with captions. <strong>DINOv2</strong> learned from pictures alone.</p><p style="margin-top:.5rem">Their answers are joined into one list of 1,536 numbers. Every tool uses the same list.</p>
         </div>
         <div class="meth-block" data-meth="2">
-          <div class="label">Pipeline</div>
-          <h3>Preprocessing &amp; Patch Extraction</h3>
-          <p>Standard ViT preprocessing: resize, centre-crop, ImageNet normalisation. Optional art-specific corrections: <strong>varnish correction</strong>, <strong>craquelure suppression</strong>, <strong>canvas texture normalisation</strong>.</p>
-          <p style="margin-top:.5rem">Paintings are divided into patches via <strong>Grid</strong>, <strong>Salient</strong>, or <strong>Adaptive</strong> strategies.</p>
+          <div class="label">Step 2</div>
+          <h3>Naming a style or an artist</h3>
+          <p>Classifiers trained on 65,229 WikiArt pictures turn the numbers into probabilities. The probabilities were adjusted so that they match how often the answer is right.</p>
         </div>
         <div class="meth-block" data-meth="3">
-          <div class="label">Pipeline</div>
-          <h3>Brushstroke &amp; Style Analysis</h3>
-          <p>Structure tensor eigenvalues yield orientation, coherence, and energy. DINOv2 patch embeddings are clustered to reveal homogeneous brushwork.</p>
-          <div class="math">Coherence = (&lambda;<sub>1</sub> &minus; &lambda;<sub>2</sub>) / (&lambda;<sub>1</sub> + &lambda;<sub>2</sub>)</div>
-          <p>CLIP embeddings are projected through three linear heads (period, school, genre) producing calibrated distributions.</p>
+          <div class="label">Step 3</div>
+          <h3>Checking against known works</h3>
+          <p>The check measures how far a picture is from its five nearest reference works. It then counts how many of the artist&rsquo;s own works are at least that far from the others.</p><p style="margin-top:.5rem">Without at least 19 reference works, the answer is &ldquo;not screened&rdquo;.</p>
         </div>
         <div class="meth-block" data-meth="4">
-          <div class="label">Pipeline</div>
-          <h3>Attribution &amp; Forgery Detection</h3>
-          <p>Fused embedding compared via temperature-scaled cosine similarity. Mahalanobis distance for anomaly scoring.</p>
-          <div class="math">D<sub>M</sub>(x) = &radic;( (x &minus; &mu;)<sup>T</sup> &Sigma;<sup>&minus;1</sup> (x &minus; &mu;) )</div>
+          <div class="label">Test case</div>
+          <h3>Orazio or Artemisia Gentileschi?</h3>
+          <p>Father and daughter painted the same subjects in a similar manner. After learning from both, the program tells them apart with <strong>85%</strong> balanced accuracy on compositions it has not seen. Guessing would give 50%.</p><p style="margin-top:.5rem">Comparing with one painter alone does not work: next to Orazio&rsquo;s pictures, only 2% of Artemisia&rsquo;s look unusual.</p>
         </div>
         <div class="meth-block" data-meth="5">
-          <div class="label">Pipeline</div>
-          <h3>Fusion, Temporal &amp; Workshop</h3>
-          <p>Cross-attention lets CLIP queries attend over DINOv2 patch tokens. GP with RBF kernel models temporal drift. Bayesian GMM with Dirichlet process prior infers workshop hands.</p>
+          <div class="label">Limits</div>
+          <h3>What it cannot do</h3>
+          <ul><li><strong>Detect forgeries.</strong> No real forgery has been tested.</li><li><strong>Prove who painted a picture.</strong> It always names someone, even when the painter is not in its list.</li><li><strong>Count painters.</strong> Of 180 test pictures by one painter, all were split into several regions.</li><li><strong>See the paint.</strong> It only sees a photograph.</li></ul>
         </div>
-        <div class="meth-block" data-meth="6">
-          <div class="label">Caveats</div>
-          <h3>Limitations</h3>
-          <ul>
-            <li><strong>Training data bias</strong>: Western photographic pre-training bias.</li>
-            <li><strong>Probabilistic</strong>: Statistical estimates, not definitive verdicts.</li>
-            <li><strong>Reference dependency</strong>: Quality scales with gallery size.</li>
-          </ul>
-        </div>
-        <div class="meth-counter" id="methCounter">1 / 7</div>
+        <div class="meth-counter" id="methCounter">1 / 6</div>
       </div>
     </div>
 
     <!-- Scene 4: Architecture + Benchmarks -->
     <div class="scene s-data" id="sc-data" data-enter="0.68" data-exit="0.80" data-from="center">
       <div class="data-panel">
-        <h2>Architecture &amp; Results</h2>
-        <div class="arch-flow">
-          <div class="arch-node an-input">Artwork Input</div>
-          <div class="arch-arrow">&darr;</div>
-          <div class="arch-node an-backbone">Art-Specific Preprocessing</div>
-          <div class="arch-arrow">&darr;</div>
-          <div class="arch-branch">
-            <div class="arch-node an-backbone">DINOv2 &middot; Texture</div>
-            <div class="arch-node an-backbone">CLIP &middot; Semantics</div>
-          </div>
-          <div class="arch-arrow">&darr;</div>
-          <div class="arch-node an-fusion">Cross-Attention Fusion</div>
-          <div class="arch-arrow">&darr;</div>
-          <div class="arch-branch">
-            <div class="arch-node an-analysis">Brushstroke</div><div class="arch-node an-analysis">Style</div>
-            <div class="arch-node an-analysis">Attribution</div><div class="arch-node an-analysis">Screening</div>
-            <div class="arch-node an-analysis">Workshop</div><div class="arch-node an-analysis">Temporal</div>
-          </div>
-          <div class="arch-arrow">&darr;</div>
-          <div class="arch-node an-output">Unified Report</div>
-        </div>
+        <h2>How accurate it is</h2>
         <div class="stats-row">
-          <div class="stat-box"><div class="stat-val" data-count="72.7">0</div><div class="stat-lbl">Style Acc %</div></div>
-          <div class="stat-box"><div class="stat-val" data-count="79.0">0</div><div class="stat-lbl">Artist Top-1 %</div></div>
-          <div class="stat-box"><div class="stat-val" data-count="96.9">0</div><div class="stat-lbl">Artist Top-5 %</div></div>
-          <div class="stat-box"><div class="stat-val" data-count="0.918">0</div><div class="stat-lbl">Median AUC</div></div>
+          <div class="stat-box"><div class="stat-val">71.0%</div><div class="stat-lbl">Style right</div></div>
+          <div class="stat-box"><div class="stat-val">83.6%</div><div class="stat-lbl">Artist right</div></div>
+          <div class="stat-box"><div class="stat-val">4.3%</div><div class="stat-lbl">Genuine works called unusual</div></div>
+          <div class="stat-box"><div class="stat-val">48.0%</div><div class="stat-lbl">Same-style works by others called unusual</div></div>
         </div>
         <table class="bench-tbl">
-          <thead><tr><th style="text-align:left">Backbone</th><th>Style</th><th>F1</th><th>Artist</th><th>Top-5</th><th>Genre</th></tr></thead>
+          <thead><tr><th style="text-align:left">Method</th><th>Style</th><th>Class average</th><th>Genre</th><th>Class average</th><th>Artist</th><th>Class average</th></tr></thead>
           <tbody>
-            <tr><td>DINOv2 ViT-B/14</td><td>57.5%</td><td>0.553</td><td>64.7%</td><td>90.9%</td><td>71.0%</td></tr>
-            <tr><td>CLIP ViT-L/14</td><td>67.1%</td><td>0.656</td><td>74.6%</td><td>95.9%</td><td>75.0%</td></tr>
-            <tr><td>Fusion (frozen)</td><td>65.0%</td><td>0.633</td><td>71.0%</td><td>94.2%</td><td>74.2%</td></tr>
-            <tr><td>Fusion (fine-tuned) &dagger;</td><td>71.6%</td><td>0.703</td><td>77.8%</td><td>96.2%</td><td>75.1%</td></tr>
-            <tr class="hl"><td>Fusion (end-to-end) &dagger;</td><td>72.7%</td><td>&mdash;</td><td>79.0%</td><td>96.9%</td><td>76.6%</td></tr>
+            <tr><td>CLIP only</td><td>70.0%</td><td>67.5%</td><td>85.9%</td><td>84.2%</td><td>82.7%</td><td>76.7%</td></tr>
+            <tr><td>DINOv2 only</td><td>60.2%</td><td>55.9%</td><td>81.5%</td><td>78.0%</td><td>69.9%</td><td>62.7%</td></tr>
+            <tr class="hl"><td>Both, joined</td><td>71.0%</td><td>67.6%</td><td>85.8%</td><td>83.6%</td><td>83.6%</td><td>78.1%</td></tr>
+            <tr><td>Both, with cross-attention</td><td>70.8%</td><td>68.0%</td><td>85.0%</td><td>83.0%</td><td>82.6%</td><td>77.2%</td></tr>
+            <tr><td>Both, with a small network (MLP)</td><td>74.5%</td><td>71.6%</td><td>86.0%</td><td>84.1%</td><td>83.4%</td><td>78.2%</td></tr>
+            <tr><td>Always the most common label</td><td>16.1%</td><td>3.7%</td><td>21.9%</td><td>10.0%</td><td>5.1%</td><td>0.8%</td></tr>
           </tbody>
         </table>
-        <p class="bench-note">WikiArt 81,444 images. Macro-averaged. Top 3 rows reproducible via benchmarks/wikiart.py. &dagger; Separate training run; training code not included. 125-artist forgery validation: mean AUC 0.958 (CLIP), 0.873 (DINOv2), 0.897 (Fused).</p>
+        <p class="bench-note">Measured on 16,215 WikiArt pictures not used for training. Works by unknown artists are left out of the artist figures. <span class="wide-only">&ldquo;Class average&rdquo; gives every label the same weight.</span> <a href="https://github.com/ladyFaye1998/ArtSleuth/blob/main/docs/methodology.md" target="_blank" rel="noopener" style="color:var(--gold)">All results and the method</a></p>
       </div>
     </div>
 
     <!-- Scene 5: Install -->
     <div class="scene s-install" id="sc-install" data-enter="0.78" data-exit="0.87">
       <div class="install-col" data-from="left">
-        <h3>Command Line</h3>
+        <h3>Command line</h3>
         <div class="code-block">
           <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <span class="cmt"># Install</span><br>pip install artsleuth<br><br>
-          <span class="cmt"># Quick analysis</span><br>artsleuth analyse painting.jpg<br><br>
-          <span class="cmt"># With web UI</span><br>pip install artsleuth<span class="hl">[web,benchmarks]</span><br>artsleuth demo<br><br>
-          <span class="cmt"># Compare two works</span><br>artsleuth compare a.jpg b.jpg
+          <span class="cmt"># Install</span><br>pip install "artsleuth[web] @ https:/<wbr>/<wbr>github.com/<wbr>ladyFaye1998/<wbr>ArtSleuth/<wbr>releases/<wbr>download/<wbr>v0.3.0/<wbr>artsleuth-0.3.0-py3-none-any.whl"<br><br>
+          <span class="cmt"># Analyse a painting</span><br>artsleuth analyse painting.jpg<br><br>
+          <span class="cmt"># Compare two paintings</span><br>artsleuth compare a.jpg b.jpg<br><br>
+          <span class="cmt"># Start the web demo</span><br>artsleuth demo
         </div>
       </div>
       <div class="install-col" data-from="right">
-        <h3>Python API</h3>
+        <h3>Python</h3>
         <div class="code-block">
           <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <span class="cmt"># Full pipeline</span><br><span class="kw">from</span> artsleuth <span class="kw">import</span> analyse<br><br>
-          result = analyse(<span class="str">"painting.jpg"</span>)<br>print(result.summary())<br><br>
-          <span class="cmt"># Forgery screening</span><br><span class="kw">from</span> artsleuth <span class="kw">import</span> ForgeryDetector<br>
-          det = ForgeryDetector()<br>result = det.detect(image,<br>&nbsp;&nbsp;reference_artist=<span class="str">"Vermeer"</span>)
+          <span class="kw">import</span> artsleuth<br><br>
+          result = artsleuth.analyse(<br>&nbsp;&nbsp;<span class="str">"painting.jpg"</span>,<br>&nbsp;&nbsp;reference_artist=<span class="str">"Rembrandt"</span>,<br>)<br>print(result.summary())<br><br>
+          <span class="cmt"># What the answer depends on</span><br>result.explain(<span class="str">"style"</span>).save(<span class="str">"why.png"</span>)
         </div>
       </div>
     </div>
@@ -802,21 +775,12 @@ body {
       <div class="refs-panel">
         <h2>References</h2>
         <ol>
-          <li>Morelli, G. (1890). <em>Italian Painters: Critical Studies of Their Works</em>. John Murray.</li>
-          <li>Berenson, B. (1902). <em>The Study and Criticism of Italian Art</em>. George Bell &amp; Sons.</li>
-          <li>Ainsworth, M. W. (2005). From Connoisseurship to Technical Art History. <em>Getty Research Journal</em>, 159&ndash;176.</li>
+          <li>Johnson, C. R. et al. (2008). Image processing for artist identification. <em>IEEE Signal Processing Magazine</em>, 25(4). <a href="https://doi.org/10.1109/MSP.2008.923513" target="_blank" rel="noopener">doi</a></li>
+          <li>Laxhammar, R. &amp; Falkman, G. (2010). Conformal prediction for distribution-independent anomaly detection in streaming vessel data. <em>Proc. First International Workshop on Novel Data Stream Pattern Mining Techniques</em>. <a href="https://doi.org/10.1145/1833280.1833287" target="_blank" rel="noopener">doi</a></li>
           <li>Lyu, S., Rockmore, D. &amp; Farid, H. (2004). A digital technique for art authentication. <em>PNAS</em>, 101(49). <a href="https://doi.org/10.1073/pnas.0406398101" target="_blank" rel="noopener">doi</a></li>
-          <li>Johnson, C. R. et al. (2008). Image processing for artist identification. <em>IEEE Signal Proc. Mag.</em>, 25(4). <a href="https://doi.org/10.1109/MSP.2008.923513" target="_blank" rel="noopener">doi</a></li>
-          <li>Saleh, B. &amp; Elgammal, A. (2016). Large-scale classification of fine-art paintings. <em>JOCCH</em>, 8(4). <a href="https://doi.org/10.1145/2801634" target="_blank" rel="noopener">doi</a></li>
-          <li>Vaswani, A. et al. (2017). Attention is all you need. <em>NeurIPS</em>. <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">arXiv</a></li>
-          <li>Caron, M. et al. (2021). Emerging properties in self-supervised vision transformers. <em>ICCV</em>. <a href="https://arxiv.org/abs/2104.14294" target="_blank" rel="noopener">arXiv</a></li>
-          <li>Radford, A. et al. (2021). Learning transferable visual models from natural language supervision. <em>ICML</em>. <a href="https://arxiv.org/abs/2103.00020" target="_blank" rel="noopener">arXiv</a></li>
-          <li>Blei, D. M. &amp; Jordan, M. I. (2006). Variational inference for Dirichlet process mixtures. <em>Bayesian Analysis</em>, 1(1). <a href="https://doi.org/10.1214/06-BA104" target="_blank" rel="noopener">doi</a></li>
-          <li>Rasmussen, C. E. &amp; Williams, C. K. I. (2006). <em>Gaussian Processes for Machine Learning</em>. MIT Press.</li>
+          <li>Morelli, G. (1890). <em>Italian Painters: Critical Studies of Their Works</em>. John Murray.</li>
           <li>Oquab, M. et al. (2024). DINOv2: Learning robust visual features without supervision. <em>TMLR</em>. <a href="https://arxiv.org/abs/2304.07193" target="_blank" rel="noopener">arXiv</a></li>
-          <li>Jose, J. et al. (2025). DINOv2 meets text. <em>CVPR</em>. <a href="https://arxiv.org/abs/2501.00564" target="_blank" rel="noopener">arXiv</a></li>
-          <li>Anonymous (2025). PATCH: heterogeneity of artistic practice in historical paintings. <a href="https://arxiv.org/abs/2502.01912" target="_blank" rel="noopener">arXiv</a></li>
-          <li>W&ouml;lfflin, H. (1915). <em>Principles of Art History</em>.</li>
+          <li>Radford, A. et al. (2021). Learning transferable visual models from natural language supervision. <em>ICML</em>. <a href="https://arxiv.org/abs/2103.00020" target="_blank" rel="noopener">arXiv</a></li>
         </ol>
       </div>
     </div>
@@ -828,7 +792,7 @@ body {
           <svg width="30" height="30" viewBox="0 0 60 60" style="color:var(--gold)"><use href="#logo-icon"/></svg>
           <div>
             <div class="footer-brand">ArtSleuth</div>
-            <div class="footer-tag">Computational Art Analysis</div>
+            <div class="footer-tag">Measure and compare paintings</div>
           </div>
         </div>
         <div class="footer-links">
@@ -836,21 +800,10 @@ body {
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
             GitHub
           </a>
-          <a href="https://huggingface.co/spaces/ladyFaye1998/ArtSleuth" target="_blank" rel="noopener">
-            <svg viewBox="0 0 120 120" fill="currentColor"><path d="M60 0C26.9 0 0 26.9 0 60s26.9 60 60 60 60-26.9 60-60S93.1 0 60 0zm-7.5 85c-5.5 0-10-4.5-10-10s4.5-10 10-10 10 4.5 10 10-4.5 10-10 10zm15 0c-5.5 0-10-4.5-10-10s4.5-10 10-10 10 4.5 10 10-4.5 10-10 10zM40 55c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8zm40 0c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8z"/></svg>
-            HuggingFace Demo
-          </a>
-          <a href="https://huggingface.co/ladyFaye1998" target="_blank" rel="noopener">
-            <svg viewBox="0 0 120 120" fill="currentColor"><path d="M60 0C26.9 0 0 26.9 0 60s26.9 60 60 60 60-26.9 60-60S93.1 0 60 0zm-7.5 85c-5.5 0-10-4.5-10-10s4.5-10 10-10 10 4.5 10 10-4.5 10-10 10zm15 0c-5.5 0-10-4.5-10-10s4.5-10 10-10 10 4.5 10 10-4.5 10-10 10zM40 55c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8zm40 0c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8z"/></svg>
-            Model Weights
-          </a>
-          <a href="https://pypi.org/project/artsleuth/" target="_blank" rel="noopener">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M6.2 1.6c.5-.3 1.1-.3 1.6 0l5 3c.5.3.8.8.8 1.4v4c0 .6-.3 1.1-.8 1.4l-5 3c-.5.3-1.1.3-1.6 0l-5-3C.7 11.1.4 10.6.4 10V6c0-.6.3-1.1.8-1.4l5-3z"/></svg>
-            PyPI
-          </a>
+          <a href="https://colab.research.google.com/github/ladyFaye1998/ArtSleuth/blob/main/examples/demo.ipynb" target="_blank" rel="noopener">Google Colab</a>
           <a href="https://github.com/ladyFaye1998/ArtSleuth/blob/main/LICENSE" target="_blank" rel="noopener">
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 100 16A8 8 0 008 0zm3.7 6.3l-4 4a1 1 0 01-1.4 0l-2-2a1 1 0 011.4-1.4L7 8.2l3.3-3.3a1 1 0 011.4 1.4z"/></svg>
-            MIT Licence
+            MIT licence
           </a>
           <a href="https://github.com/ladyFaye1998/ArtSleuth/issues" target="_blank" rel="noopener">
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM0 8a8 8 0 1116 0A8 8 0 010 8zm9-3a1 1 0 11-2 0 1 1 0 012 0zM7 7a1 1 0 012 0v4a1 1 0 01-2 0V7z"/></svg>
@@ -858,8 +811,8 @@ body {
           </a>
         </div>
         <div class="footer-bottom">
-          <p>All results are probabilistic and should be reviewed by qualified art historians.<br>
-          &copy; 2025 <a href="https://github.com/ladyFaye1998" target="_blank" rel="noopener">ladyFaye1998</a> &middot; Released under the <a href="https://github.com/ladyFaye1998/ArtSleuth/blob/main/LICENSE" target="_blank" rel="noopener">MIT Licence</a></p>
+          <p>These results cannot show who painted a picture or whether it is genuine.<br>
+          &copy; 2026 <a href="https://github.com/ladyFaye1998" target="_blank" rel="noopener">ladyFaye1998</a> &middot; Released under the <a href="https://github.com/ladyFaye1998/ArtSleuth/blob/main/LICENSE" target="_blank" rel="noopener">MIT Licence</a></p>
         </div>
       </footer>
     </div><!-- /sc-footer -->
@@ -869,9 +822,9 @@ body {
 
 <nav class="nav-dots" id="navDots">
   <div class="nav-dot active" data-target="0"><span class="nav-label">Opening</span></div>
-  <div class="nav-dot" data-target="0.12"><span class="nav-label">Demo</span></div>
-  <div class="nav-dot" data-target="0.25"><span class="nav-label">Capabilities</span></div>
-  <div class="nav-dot" data-target="0.42"><span class="nav-label">Methodology</span></div>
+  <div class="nav-dot" data-target="0.12"><span class="nav-label">Example</span></div>
+  <div class="nav-dot" data-target="0.25"><span class="nav-label">Tools</span></div>
+  <div class="nav-dot" data-target="0.42"><span class="nav-label">Method</span></div>
   <div class="nav-dot" data-target="0.68"><span class="nav-label">Results</span></div>
   <div class="nav-dot" data-target="0.78"><span class="nav-label">Install</span></div>
   <div class="nav-dot" data-target="0.87"><span class="nav-label">References</span></div>
@@ -899,10 +852,8 @@ body {
       scenes=document.querySelectorAll('.scene[data-enter]'),
       capCards=document.querySelectorAll('.cap-card'),
       methBlocks=document.querySelectorAll('.meth-block'),
-      statVals=document.querySelectorAll('.stat-val[data-count]'),
       installCols=document.querySelectorAll('.s-install .install-col'),
-      CAP_COUNT=capCards.length, METH_COUNT=methBlocks.length,
-      statsAnimated=false;
+      CAP_COUNT=capCards.length, METH_COUNT=methBlocks.length;
 
   /* Particles */
   var pEl=document.getElementById('atmoParticles');
@@ -1017,22 +968,6 @@ body {
         col.style.opacity=instVis;
       });
     }
-
-    /* Stats animation */
-    var dataVis=bell(progress,.68,.80);
-    if(dataVis>.3&&!statsAnimated){
-      statsAnimated=true;
-      statVals.forEach(function(el){
-        var target=parseFloat(el.dataset.count), isPct=target>1;
-        var dur=1200, start=performance.now();
-        (function anim(now){
-          var t=Math.min(1,(now-start)/dur); t=1-Math.pow(1-t,3);
-          el.textContent=isPct?(t*target).toFixed(1)+'%':(t*target).toFixed(3);
-          if(t<1) requestAnimationFrame(anim);
-        })(performance.now());
-      });
-    }
-    if(dataVis<.1) statsAnimated=false;
 
     /* Nav dots */
     var bounds=[0,.12,.25,.42,.68,.78,.87,.94], ai=0;

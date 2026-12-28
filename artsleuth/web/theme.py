@@ -8,6 +8,7 @@ All component HTML uses CSS classes defined in CUSTOM_CSS rather than
 inline ``style=`` attributes, so Gradio's ``.prose`` wrapper and
 dark-mode rendering never fight the design.
 """
+
 from __future__ import annotations
 
 import gradio as gr
@@ -37,22 +38,43 @@ RED = "#c2555a"
 def artsleuth_theme() -> gr.themes.Base:
     """Build a warm-dark editorial Gradio theme."""
     gold_hue = gr.themes.Color(
-        c50="#fdf8ec", c100="#f5e9c8", c200="#e9d49e",
-        c300="#d4b870", c400=GOLD, c500="#b8923a",
-        c600="#9a7a30", c700="#7c6226", c800="#5e4a1c",
-        c900="#403212", c950="#221a08",
+        c50="#fdf8ec",
+        c100="#f5e9c8",
+        c200="#e9d49e",
+        c300="#d4b870",
+        c400=GOLD,
+        c500="#b8923a",
+        c600="#9a7a30",
+        c700="#7c6226",
+        c800="#5e4a1c",
+        c900="#403212",
+        c950="#221a08",
     )
     warm_hue = gr.themes.Color(
-        c50="#fdf3ec", c100="#f5ddc8", c200="#e9c09e",
-        c300=AMBER, c400="#c07a4a", c500="#a8633a",
-        c600="#8a5030", c700="#6c3d26", c800="#4e2a1c",
-        c900="#301812", c950="#180c08",
+        c50="#fdf3ec",
+        c100="#f5ddc8",
+        c200="#e9c09e",
+        c300=AMBER,
+        c400="#c07a4a",
+        c500="#a8633a",
+        c600="#8a5030",
+        c700="#6c3d26",
+        c800="#4e2a1c",
+        c900="#301812",
+        c950="#180c08",
     )
     stone_hue = gr.themes.Color(
-        c50=TEXT, c100="#d0c8bc", c200="#b8afa3",
-        c300=TEXT_MUTED, c400="#8a8078", c500="#6e655c",
-        c600="#524a42", c700="#3a3430", c800=SURFACE_RAISED,
-        c900=SURFACE, c950=BG,
+        c50=TEXT,
+        c100="#d0c8bc",
+        c200="#b8afa3",
+        c300=TEXT_MUTED,
+        c400="#8a8078",
+        c500="#6e655c",
+        c600="#524a42",
+        c700="#3a3430",
+        c800=SURFACE_RAISED,
+        c900=SURFACE,
+        c950=BG,
     )
 
     theme = gr.themes.Base(
@@ -77,7 +99,6 @@ def artsleuth_theme() -> gr.themes.Base:
         body_text_color_dark=TEXT,
         body_text_color_subdued=TEXT_MUTED,
         body_text_color_subdued_dark=TEXT_MUTED,
-
         # -- Blocks / panels --
         block_background_fill=SURFACE,
         block_background_fill_dark=SURFACE,
@@ -91,7 +112,6 @@ def artsleuth_theme() -> gr.themes.Base:
         block_shadow="0 2px 16px rgba(0,0,0,0.25)",
         block_shadow_dark="0 2px 16px rgba(0,0,0,0.25)",
         block_radius="10px",
-
         # -- Inputs --
         input_background_fill=SURFACE_RAISED,
         input_background_fill_dark=SURFACE_RAISED,
@@ -99,7 +119,6 @@ def artsleuth_theme() -> gr.themes.Base:
         input_border_color_dark=BORDER_STRONG,
         input_placeholder_color=TEXT_DIM,
         input_placeholder_color_dark=TEXT_DIM,
-
         # -- Primary button (gold) --
         button_primary_background_fill=GOLD,
         button_primary_background_fill_dark=GOLD,
@@ -109,7 +128,6 @@ def artsleuth_theme() -> gr.themes.Base:
         button_primary_text_color_dark=BG,
         button_primary_border_color=GOLD,
         button_primary_border_color_dark=GOLD,
-
         # -- Secondary button --
         button_secondary_background_fill=SURFACE_RAISED,
         button_secondary_background_fill_dark=SURFACE_RAISED,
@@ -117,7 +135,6 @@ def artsleuth_theme() -> gr.themes.Base:
         button_secondary_text_color_dark=TEXT,
         button_secondary_border_color=BORDER_STRONG,
         button_secondary_border_color_dark=BORDER_STRONG,
-
         # -- Accents --
         border_color_accent=GOLD,
         border_color_accent_dark=GOLD,
@@ -126,7 +143,6 @@ def artsleuth_theme() -> gr.themes.Base:
         link_text_color_dark=AMBER,
         link_text_color_hover=GOLD,
         link_text_color_hover_dark=GOLD,
-
         # -- Tables --
         table_border_color=BORDER,
         table_border_color_dark=BORDER,
@@ -134,7 +150,6 @@ def artsleuth_theme() -> gr.themes.Base:
         table_even_background_fill_dark=SURFACE,
         table_odd_background_fill=SURFACE_RAISED,
         table_odd_background_fill_dark=SURFACE_RAISED,
-
         # -- Misc --
         shadow_spread="4px",
         checkbox_background_color=SURFACE_RAISED,
@@ -154,7 +169,7 @@ def artsleuth_theme() -> gr.themes.Base:
 HEADER_HTML = """\
 <div class="as-header">
   <h1 class="as-header__title">ArtSleuth</h1>
-  <p class="as-header__sub">Computational Art Analysis Framework</p>
+  <p class="as-header__sub">Measure and compare photographs of paintings</p>
   <div class="as-header__rule"></div>
 </div>
 """
@@ -162,17 +177,16 @@ HEADER_HTML = """\
 FOOTER_HTML = """\
 <div class="as-footer">
   <div class="as-footer__rule"></div>
-  <p>ArtSleuth &mdash; Computational Art Analysis &bull; Research use only</p>
+  <p>ArtSleuth &bull; Research use only</p>
   <p class="as-footer__sub">
-    Results are probabilistic and should be reviewed by qualified art historians.
+    These results cannot show who painted a picture or whether it is genuine.
     &ensp;&middot;&ensp;
     <a href="https://github.com/ladyFaye1998/ArtSleuth" target="_blank">GitHub</a>
     &ensp;&middot;&ensp;
-    <a href="https://huggingface.co/ladyFaye1998/artsleuth-weights" target="_blank">Weights</a>
+    <a href="https://pypi.org/project/artsleuth/" target="_blank">PyPI</a>
   </p>
 </div>
 """
-
 
 # ---------------------------------------------------------------------------
 # CUSTOM_CSS — the single source of truth for all component styling
@@ -419,54 +433,6 @@ button.primary:hover {
 }
 
 /* ── Date panel (Estimate Date tab) ────────────────────────────────── */
-.as-date {
-    text-align: center;
-    padding: 1.5rem 1rem;
-}
-.as-date__year {
-    font-family: var(--as-font-display);
-    font-size: 3.4rem;
-    font-weight: 700;
-    color: var(--as-text);
-    line-height: 1.1;
-}
-.as-date__label {
-    font-size: 0.7rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--as-gold);
-    font-weight: 600;
-    margin-top: 0.3rem;
-}
-.as-date__stats {
-    display: flex;
-    justify-content: center;
-    gap: 2.5rem;
-    margin-top: 1.4rem;
-    flex-wrap: wrap;
-}
-.as-date__stat-label {
-    font-size: 0.65rem;
-    color: var(--as-text-dim);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-}
-.as-date__stat-value {
-    font-size: 1.15rem;
-    font-weight: 600;
-    color: var(--as-text);
-    margin-top: 2px;
-}
-.as-date__stat-value--good { color: var(--as-green); }
-.as-date__stat-value--mid  { color: var(--as-amber); }
-.as-date__stat-value--bad  { color: var(--as-red); }
-
-.as-date__foot {
-    font-size: 0.78rem;
-    color: var(--as-text-dim);
-    margin-top: 1.2rem;
-    font-style: italic;
-}
 
 /* ── Similarity panel (Compare tab) ────────────────────────────────── */
 .as-sim {
@@ -534,73 +500,6 @@ button.primary:hover {
 .as-table--highlight {
     font-weight: 700;
     color: var(--as-gold);
-}
-
-/* ── Gauge (forgery) ───────────────────────────────────────────────── */
-.as-gauge {
-    text-align: center;
-    font-family: var(--as-font);
-}
-.as-gauge__ring {
-    width: 150px;
-    height: 150px;
-    border-radius: 50%;
-    margin: 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.as-gauge__inner {
-    width: 112px;
-    height: 112px;
-    border-radius: 50%;
-    background: var(--as-surface);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    box-shadow: inset 0 2px 8px rgba(0,0,0,0.15);
-}
-.as-gauge__score {
-    font-family: var(--as-font-display);
-    font-size: 2rem;
-    font-weight: 700;
-    color: var(--as-text);
-}
-.as-gauge__verdict {
-    font-size: 0.62rem;
-    color: var(--as-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-weight: 600;
-}
-.as-gauge__ref {
-    font-size: 0.82rem;
-    color: var(--as-text-dim);
-    margin-top: 0.5rem;
-}
-
-/* ── Hand card (workshop) ──────────────────────────────────────────── */
-.as-hand {
-    border-left: 3px solid var(--as-gold);
-    padding: 0.6rem 0.85rem;
-    margin: 0.5rem 0;
-    background: var(--as-surface-raise);
-    border-radius: 0 6px 6px 0;
-}
-.as-hand__label {
-    font-weight: 600;
-    color: var(--as-text);
-    font-size: 0.95rem;
-    margin-bottom: 4px;
-}
-.as-hand__stats {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 3px 16px;
-    font-size: 0.82rem;
-    color: var(--as-text-muted);
-    margin-top: 6px;
 }
 
 /* ── Misc ──────────────────────────────────────────────────────────── */

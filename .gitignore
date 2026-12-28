@@ -43,16 +43,15 @@ desktop.ini
 *.safetensors
 checkpoints/
 
-# Allow small pretrained head weights shipped with the package
-!artsleuth/models/weights/style_head.pt
-!artsleuth/models/weights/genre_head.pt
-!artsleuth/models/weights/taxonomy.json
+# Small files that ship with the package
+!artsleuth/models/weights/*.npz
 
 # --- Data ---
 data/
 *.csv
 *.tsv
 !examples/*.csv
+!artsleuth/benchmarks/*.csv
 
 # --- Secrets ---
 .env

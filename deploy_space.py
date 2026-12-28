@@ -1,11 +1,12 @@
-"""Deploy ArtSleuth to HuggingFace Spaces.
+"""Upload the web demo to its Hugging Face Space.
 
-Copies relevant source directories to a staging folder, writes
-requirements and metadata, then uploads via ``HfApi.upload_folder``.
-Finally triggers a factory reboot to force a clean rebuild.
+Sign in first with ``hf auth login``, or set ``HF_TOKEN``. The "Publish" workflow
+on GitHub runs this script too.
 """
+
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -13,96 +14,58 @@ from pathlib import Path
 from huggingface_hub import HfApi
 
 SPACE_ID = "ladyFaye1998/ArtSleuth"
-LOCAL_ROOT = Path(__file__).resolve().parent
-
+ROOT = Path(__file__).resolve().parent
 GRADIO_VERSION = "5.50.0"
 
-REQUIREMENTS = f"""\
-gradio[oauth]=={GRADIO_VERSION}
+REQUIREMENTS = """\
 torch>=2.0
 torchvision
-transformers>=4.30
-safetensors
-huggingface-hub>=0.19
+transformers>=4.36
+huggingface-hub>=0.20
 numpy
 scipy
 scikit-learn
 Pillow
 pydantic>=2.0
+matplotlib>=3.8
 click
 rich
-ftfy
-regex
 """
 
-SPACE_README = f"""\
----
-title: ArtSleuth
-emoji: 🔍
-colorFrom: yellow
-colorTo: red
-sdk: gradio
-sdk_version: {GRADIO_VERSION}
-app_file: web/app.py
-pinned: true
-license: mit
----
+APP = """\
+from artsleuth.web.app import create_app
 
-# ArtSleuth — Computational Art Analysis
-
-Upload a painting for style classification, artist attribution,
-forgery screening, workshop decomposition, and temporal dating.
-
-Powered by DINOv2 + CLIP dual-backbone fusion.
-
-**GitHub:** [ladyFaye1998/ArtSleuth](https://github.com/ladyFaye1998/ArtSleuth)
+create_app().launch()
 """
-
-DIRS_TO_COPY = ["web", "artsleuth"]
 
 
 def main() -> None:
-    api = HfApi()
-
-    with tempfile.TemporaryDirectory() as tmp:
-        staging = Path(tmp) / "staging"
-        staging.mkdir()
-
-        for d in DIRS_TO_COPY:
-            src = LOCAL_ROOT / d
-            dst = staging / d
-            if src.exists():
-                shutil.copytree(
-                    src, dst,
-                    ignore=shutil.ignore_patterns(
-                        "__pycache__", "*.pyc", ".mypy_cache",
-                    ),
-                )
-                print(f"  Staged {d}/")
-
-        (staging / "requirements.txt").write_text(
-            REQUIREMENTS.strip() + "\n", encoding="utf-8",
+    """Upload the package, the start file and the Space card."""
+    # Read from the file, so that the script runs without PyTorch.
+    found = re.search(r'^version = "(.+)"', (ROOT / "pyproject.toml").read_text("utf-8"), re.M)
+    version = found[1] if found else ""
+    with tempfile.TemporaryDirectory() as folder:
+        stage = Path(folder)
+        shutil.copytree(
+            ROOT / "artsleuth",
+            stage / "artsleuth",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
-        print("  Wrote requirements.txt")
-
-        (staging / "README.md").write_text(
-            SPACE_README, encoding="utf-8",
+        (stage / "app.py").write_text(APP, encoding="utf-8")
+        (stage / "requirements.txt").write_text(REQUIREMENTS, encoding="utf-8")
+        card = (ROOT / "docs" / "space_card.md").read_text(encoding="utf-8")
+        (stage / "README.md").write_text(
+            card.replace("GRADIO_VERSION", GRADIO_VERSION), encoding="utf-8"
         )
-        print("  Wrote README.md")
-
-        print("Uploading to HuggingFace Space …")
-        api.upload_folder(
-            folder_path=str(staging),
+        # Old files are removed so that nothing from an earlier version is left.
+        HfApi().upload_folder(
+            folder_path=folder,
             repo_id=SPACE_ID,
             repo_type="space",
-            commit_message="Dark editorial UI redesign",
+            commit_message=f"ArtSleuth {version}",
+            delete_patterns=["web/*", "artsleuth/*"],
         )
-        print("Upload complete.")
-
-    print("Requesting factory reboot …")
-    api.restart_space(SPACE_ID, factory_reboot=True)
-    print("Factory reboot triggered — space will rebuild from scratch.")
-    print(f"\nhttps://huggingface.co/spaces/{SPACE_ID}")
+    print(f"https://huggingface.co/spaces/{SPACE_ID}")
 
 
 if __name__ == "__main__":

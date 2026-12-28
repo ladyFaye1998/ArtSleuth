@@ -1,25 +1,9 @@
-"""
-Brushstroke pattern extraction and analysis.
+"""Measuring surface texture patch by patch.
 
-*Facture* — the physical handling of paint — is the closest thing to
-an artist's fingerprint.  Morelli argued this in the 1870s: don't look
-at the Madonna's face (the artist was deliberate there), look at the
-earlobes (that's pure motor habit).
-
-This module formalises that intuition.  Decompose the painting into
-local patches, push each through DINOv2, and the resulting feature maps
-encode directional energy, texture granularity, and impasto relief.
-Clustering these features can help separate passages by different hands
-within a single work — useful for workshop attribution.
-
-References
-----------
-Morelli, G. (1890). *Italian Painters: Critical Studies of Their Works*.
-Berenson, B. (1902). *The Study and Criticism of Italian Art*.
-Caron, M. et al. (2021). Emerging Properties in Self-Supervised Vision
-    Transformers. *ICCV*.
-Oquab, M. et al. (2024). DINOv2: Learning Robust Visual Features
-    without Supervision. *TMLR*.
+Every number here comes from a photograph. Coherence and energy describe
+brightness changes in the image, not the thickness of the paint, and they
+change with resolution, lighting and compression. Compare only photographs
+taken and scaled the same way.
 """
 
 from __future__ import annotations
@@ -34,264 +18,161 @@ if TYPE_CHECKING:
     from PIL import Image
 
     from artsleuth.config import AnalysisConfig
-
-
-# --- Data Structures --------------------------------------------------------
+    from artsleuth.preprocessing.patches import Patch
 
 
 @dataclass(frozen=True)
-class StrokeDescriptor:
-    """Quantitative description of a single brushstroke region.
+class StrokeStats:
+    """Texture measurements of one patch.
 
     Attributes
     ----------
     orientation:
-        Dominant stroke angle in radians (0 = horizontal, π/2 = vertical).
+        Main direction of the marks in radians, measured anticlockwise from
+        horizontal: 0 is horizontal, ``pi / 2`` is vertical.
     coherence:
-        Directional consistency within the patch (0 = isotropic, 1 = perfectly aligned).
+        How strongly the marks share one direction, from 0 to 1.
     energy:
-        Mean gradient magnitude, a proxy for impasto thickness.
+        Average strength of brightness changes.
     curvature:
-        Estimated stroke curvature derived from the structure tensor.
-    embedding:
-        High-dimensional feature vector from the vision-transformer backbone.
-    bbox:
-        Patch bounding box as (x, y, width, height) in pixel coordinates.
+        Average second derivative relative to ``energy``.
     """
 
     orientation: float
     coherence: float
     energy: float
     curvature: float
+
+
+@dataclass(frozen=True)
+class StrokeDescriptor:
+    """Measurements, DINOv2 vector and position of one patch."""
+
+    stats: StrokeStats
     embedding: np.ndarray
     bbox: tuple[int, int, int, int]
 
 
 @dataclass
 class BrushstrokeReport:
-    """Aggregated brushstroke analysis for a complete artwork.
-
-    Attributes
-    ----------
-    descriptors:
-        Per-patch stroke descriptors across the painting surface.
-    mean_coherence:
-        Average directional consistency — higher values suggest a more
-        disciplined or systematic hand.
-    orientation_histogram:
-        Binned distribution of dominant stroke angles (36 bins, 10° each).
-    energy_map:
-        Spatial heatmap of gradient energy at the original image resolution.
-    cluster_labels:
-        Cluster assignment for each patch, grouping regions with similar
-        stroke characteristics (useful for detecting multiple hands in a
-        workshop painting).
-    """
+    """Texture measurements for a whole image."""
 
     descriptors: list[StrokeDescriptor] = field(default_factory=list)
     mean_coherence: float = 0.0
-    orientation_histogram: np.ndarray = field(
-        default_factory=lambda: np.zeros(36, dtype=np.float32)
-    )
+    orientation_histogram: np.ndarray = field(default_factory=lambda: np.zeros(18, np.float32))
     energy_map: np.ndarray | None = None
-    cluster_labels: np.ndarray | None = None
+
+    @property
+    def embeddings(self) -> np.ndarray:
+        """Patch vectors as a ``(patches, D)`` array."""
+        return np.stack([d.embedding for d in self.descriptors])
+
+    @property
+    def bboxes(self) -> list[tuple[int, int, int, int]]:
+        """Patch boxes in pixels of the original image."""
+        return [d.bbox for d in self.descriptors]
 
 
-# --- Analyzer ---------------------------------------------------------------
+def stroke_stats(grey: np.ndarray) -> StrokeStats:
+    """Measure one greyscale patch with values from 0 to 1.
+
+    The structure tensor gives the direction in which brightness changes
+    most. Marks run at a right angle to that, so the result is turned by 90
+    degrees.
+    """
+    gy, gx = np.gradient(np.asarray(grey, dtype=np.float64))
+    jxx, jyy, jxy = (gx * gx).mean(), (gy * gy).mean(), (gx * gy).mean()
+    total = jxx + jyy
+    spread = float(np.hypot(jxx - jyy, 2 * jxy))
+    # Image rows count downwards, so the sign flips to give a normal angle.
+    gradient_angle = -0.5 * np.arctan2(2 * jxy, jxx - jyy)
+    orientation = float((gradient_angle + np.pi / 2) % np.pi)
+    energy = float(np.sqrt(total))
+    laplacian = np.gradient(gy, axis=0) + np.gradient(gx, axis=1)
+    return StrokeStats(
+        orientation=orientation,
+        coherence=spread / total if total > 1e-12 else 0.0,
+        energy=energy,
+        curvature=float(np.abs(laplacian).mean()) / energy if energy > 1e-6 else 0.0,
+    )
 
 
 class BrushstrokeAnalyzer:
-    """Extracts and clusters brushstroke patterns from artwork images.
-
-    The analyzer operates in three stages:
-
-    1. **Patch extraction** — The input image is divided into overlapping
-       patches according to the configured strategy.
-    2. **Feature computation** — Each patch is passed through a pre-trained
-       vision transformer to obtain a dense feature map, from which
-       orientation, coherence, energy, and curvature are derived via the
-       structure tensor.
-    3. **Clustering** — Patch embeddings are clustered to reveal regions
-       of stylistically homogeneous brushwork, potentially corresponding
-       to distinct hands in a workshop context.
-
-    Parameters
-    ----------
-    config:
-        Analysis configuration governing patch size, backbone choice,
-        and device placement.
-    """
+    """Cuts an image into patches and measures each one."""
 
     def __init__(self, config: AnalysisConfig) -> None:
         self._config = config
-        self._device = config.resolve_device()
-        self._backbone: torch.nn.Module | None = None
-
-    # --- Public API ---------------------------------------------------------
 
     def analyze(self, image: Image.Image) -> BrushstrokeReport:
-        """Run full brushstroke analysis on a PIL image.
-
-        Parameters
-        ----------
-        image:
-            RGB artwork image (any resolution; will be internally resized
-            if it exceeds ``config.max_resolution``).
-
-        Returns
-        -------
-        BrushstrokeReport
-            Aggregated stroke descriptors, statistics, and cluster labels.
-        """
-        patches, bboxes = self._extract_patches(image)
-        descriptors = self._compute_descriptors(patches, bboxes)
-        report = self._aggregate(descriptors, image.size)
-        return report
-
-    # --- Internal Methods ---------------------------------------------------
-
-    def _ensure_backbone(self) -> torch.nn.Module:
-        """Lazy-load the vision-transformer backbone."""
-        if self._backbone is None:
-            from artsleuth.models.backbones import load_backbone
-
-            self._backbone = load_backbone(
-                self._config.backbone,
-                device=self._device,
-                cache_dir=self._config.cache_dir,
-            )
-        return self._backbone
-
-    def _extract_patches(
-        self, image: Image.Image
-    ) -> tuple[list[torch.Tensor], list[tuple[int, int, int, int]]]:
-        """Tile the artwork into analysis patches.
-
-        Delegates to the preprocessing module to respect the configured
-        patch strategy (grid, salient, or adaptive).
-        """
+        """Measure an image."""
         from artsleuth.preprocessing.patches import extract_patches
 
-        return extract_patches(
+        patches = extract_patches(
             image,
             patch_size=self._config.patch_size,
             strategy=self._config.patch_strategy,
             max_resolution=self._config.max_resolution,
         )
-
-    def _compute_descriptors(
-        self,
-        patches: list[torch.Tensor],
-        bboxes: list[tuple[int, int, int, int]],
-    ) -> list[StrokeDescriptor]:
-        """Compute stroke descriptors for each patch via the backbone."""
-        backbone = self._ensure_backbone()
-        descriptors: list[StrokeDescriptor] = []
-
-        batch = torch.stack(patches).to(self._device)
-
-        with torch.no_grad():
-            features = backbone(batch)
-
-        for i, (feat, bbox) in enumerate(zip(features, bboxes)):
-            feat_np = feat.cpu().numpy()
-            orientation, coherence, energy, curvature = self._structure_tensor_stats(
-                patches[i]
+        vectors = self._embed(patches)
+        descriptors = [
+            StrokeDescriptor(
+                stats=stroke_stats(np.asarray(p.image.convert("L"), dtype=np.float64) / 255.0),
+                embedding=v,
+                bbox=p.bbox,
             )
+            for p, v in zip(patches, vectors, strict=True)
+        ]
+        return _summarise(descriptors, image.size)
 
-            descriptors.append(
-                StrokeDescriptor(
-                    orientation=orientation,
-                    coherence=coherence,
-                    energy=energy,
-                    curvature=curvature,
-                    embedding=feat_np.flatten(),
-                    bbox=bbox,
-                )
-            )
+    def _embed(self, patches: list[Patch], batch_size: int = 16) -> np.ndarray:
+        """Return one DINOv2 vector per patch."""
+        from torchvision.transforms import functional as tf
 
-        return descriptors
+        from artsleuth.config import BackboneType
+        from artsleuth.models.backbones import load_backbone
+        from artsleuth.preprocessing.transforms import NORMALISATION
 
-    @staticmethod
-    def _structure_tensor_stats(
-        patch: torch.Tensor,
-    ) -> tuple[float, float, float, float]:
-        """Derive orientation and coherence from the 2D structure tensor.
-
-        The structure tensor captures the local distribution of gradient
-        directions.  Its eigenvalues (λ₁ ≥ λ₂) encode:
-          - Orientation:  angle of the dominant eigenvector.
-          - Coherence:    (λ₁ − λ₂) / (λ₁ + λ₂ + ε), ranging 0 → 1.
-          - Energy:       √(λ₁ + λ₂), proportional to gradient magnitude.
-          - Curvature:    estimated via the Hessian eigenvalue ratio.
-        """
-        grey = patch.mean(dim=0).numpy() if patch.dim() == 3 else patch.numpy()
-
-        gy, gx = np.gradient(grey.astype(np.float64))
-
-        jxx = (gx * gx).mean()
-        jxy = (gx * gy).mean()
-        jyy = (gy * gy).mean()
-
-        # Eigenvalue decomposition of the 2×2 structure tensor — the math
-        # version of "which direction do the strokes go, and how confidently?"
-        discriminant = np.sqrt(max((jxx - jyy) ** 2 + 4 * jxy**2, 0.0))
-        lambda1 = 0.5 * (jxx + jyy + discriminant)
-        lambda2 = 0.5 * (jxx + jyy - discriminant)
-
-        orientation = 0.5 * np.arctan2(2 * jxy, jxx - jyy + 1e-12)
-        coherence = float((lambda1 - lambda2) / (lambda1 + lambda2 + 1e-12))
-        energy = float(np.sqrt(lambda1 + lambda2))
-
-        # Curvature from Hessian trace ratio
-        hyy, _ = np.gradient(gy)
-        _, hxx = np.gradient(gx)
-        trace = float(np.abs(hyy + hxx).mean())
-        curvature = trace / (energy + 1e-12)
-
-        return float(orientation), coherence, energy, curvature
-
-    def _aggregate(
-        self,
-        descriptors: list[StrokeDescriptor],
-        image_size: tuple[int, int],
-    ) -> BrushstrokeReport:
-        """Aggregate per-patch descriptors into a full-painting report."""
-        from sklearn.cluster import KMeans
-
-        if not descriptors:
-            return BrushstrokeReport()
-
-        # Orientation histogram (36 bins × 10°)
-        orientations = np.array([d.orientation for d in descriptors])
-        hist, _ = np.histogram(
-            orientations, bins=36, range=(-np.pi / 2, np.pi / 2), density=True
+        config, device = self._config, self._config.resolve_device()
+        backbone = load_backbone(
+            BackboneType.DINO_V2,
+            size=config.backbone_size,
+            device=device,
+            cache_dir=config.cache_dir,
         )
+        mean, std = NORMALISATION["dinov2"]
+        tensors = [
+            tf.normalize(tf.to_tensor(p.image.resize((224, 224), 3)), list(mean), list(std))
+            for p in patches
+        ]
+        with torch.inference_mode():
+            parts = [
+                backbone(torch.stack(tensors[i : i + batch_size]).to(device)).cpu().numpy()
+                for i in range(0, len(tensors), batch_size)
+            ]
+        return np.concatenate(parts)
 
-        mean_coherence = float(np.mean([d.coherence for d in descriptors]))
 
-        # Energy heatmap projected onto image grid
-        w, h = image_size
-        energy_map = np.zeros((h, w), dtype=np.float32)
-        for d in descriptors:
-            x, y, pw, ph = d.bbox
-            energy_map[y : y + ph, x : x + pw] = d.energy
-
-        # Cluster patch embeddings — if there are multiple hands in a
-        # workshop painting, they'll often separate here quite cleanly
-        embeddings = np.stack([d.embedding for d in descriptors])
-        n_clusters = min(4, len(descriptors))
-        if n_clusters >= 2:
-            labels = KMeans(n_clusters=n_clusters, n_init=10, random_state=42).fit_predict(
-                embeddings
-            )
-        else:
-            labels = np.zeros(len(descriptors), dtype=np.int32)
-
-        return BrushstrokeReport(
-            descriptors=descriptors,
-            mean_coherence=mean_coherence,
-            orientation_histogram=hist.astype(np.float32),
-            energy_map=energy_map,
-            cluster_labels=labels,
-        )
+def _summarise(
+    descriptors: list[StrokeDescriptor], image_size: tuple[int, int]
+) -> BrushstrokeReport:
+    if not descriptors:
+        return BrushstrokeReport()
+    width, height = image_size
+    total = np.zeros((height, width), dtype=np.float32)
+    count = np.zeros((height, width), dtype=np.float32)
+    for d in descriptors:
+        x, y, w, h = d.bbox
+        total[y : y + h, x : x + w] += d.stats.energy
+        count[y : y + h, x : x + w] += 1
+    histogram, _ = np.histogram(
+        [d.stats.orientation for d in descriptors],
+        bins=18,
+        range=(0, np.pi),
+        weights=[d.stats.coherence for d in descriptors],
+    )
+    return BrushstrokeReport(
+        descriptors=descriptors,
+        mean_coherence=float(np.mean([d.stats.coherence for d in descriptors])),
+        orientation_histogram=histogram.astype(np.float32),
+        energy_map=total / np.maximum(count, 1),
+    )

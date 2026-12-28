@@ -1,41 +1,37 @@
 cff-version: 1.2.0
 message: "If ArtSleuth contributes to your research, please cite it as below."
 type: software
-title: "ArtSleuth: Computational Art Analysis Framework"
+title: "ArtSleuth: Measuring and comparing photographs of paintings"
 authors:
   - family-names: "Lesin"
     given-names: "Danielle"
-    orcid: ""
     affiliation: "Georgia Institute of Technology"
-version: 0.2.0
-date-released: 2026-03-21
+version: 0.3.0
+date-released: 2026-12-28
 url: "https://github.com/ladyFaye1998/ArtSleuth"
 repository-code: "https://github.com/ladyFaye1998/ArtSleuth"
 license: MIT
 keywords:
   - art-analysis
   - computer-vision
-  - forgery-detection
   - brushstroke-analysis
   - style-attribution
   - vision-transformers
   - cultural-heritage
   - deep-learning
-  - explainable-ai
 abstract: >
-  ArtSleuth is a computational art-analysis framework that bridges
-  art-historical connoisseurship and deep learning.  It provides
-  brushstroke analysis, style classification, artist attribution,
-  anomaly screening, and interpretable visual explanations powered
-  by self-supervised vision transformers (DINOv2) and contrastive
-  vision-language models (CLIP).
+  ArtSleuth measures and compares photographs of paintings. It names the
+  style and genre, ranks the known artists a picture resembles, checks
+  whether it fits an artist's known works, and maps texture and visually
+  similar regions. It uses DINOv2 and CLIP. Every reported accuracy can be
+  reproduced with the code in the repository.
 preferred-citation:
   type: software
   authors:
     - family-names: "Lesin"
       given-names: "Danielle"
       affiliation: "Georgia Institute of Technology"
-  title: "ArtSleuth: Computational Art Analysis Framework"
+  title: "ArtSleuth: Measuring and comparing photographs of paintings"
   year: 2026
   url: "https://github.com/ladyFaye1998/ArtSleuth"
   license: MIT
