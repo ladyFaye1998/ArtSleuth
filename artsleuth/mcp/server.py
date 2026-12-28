@@ -111,7 +111,7 @@ def create_server() -> Any:
         from mcp.server import Server
         from mcp.types import TextContent, Tool
     except ImportError as exc:
-        raise ImportError("Install the MCP server with: pip install artsleuth[mcp]") from exc
+        raise ImportError('The server needs the MCP package: pip install "mcp<2"') from exc
 
     server = Server("artsleuth")
 

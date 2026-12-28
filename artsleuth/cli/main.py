@@ -234,7 +234,7 @@ def demo(port: int, share: bool) -> None:
     try:
         from artsleuth.web.app import create_app
     except ImportError as exc:
-        raise click.ClickException("Install the web demo with: pip install artsleuth[web]") from exc
+        raise click.ClickException('The web demo needs Gradio: pip install "gradio>=5,<6"') from exc
     create_app().launch(server_port=port, share=share)
 
 

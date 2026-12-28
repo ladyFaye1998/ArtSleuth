@@ -535,7 +535,8 @@ EDIT_NAMES = (
 def edits(data: Row, extra: Row, train: Array, project: Any) -> Row:
     """Share of edited pictures that become unusual for their own artist."""
     original, changed = [], []
-    for k, position in enumerate(np.searchsorted(data["idx"], extra["idx"])):
+    positions: list[int] = np.searchsorted(data["idx"], extra["idx"]).tolist()
+    for k, position in enumerate(positions):
         a, group = data["artist"][position], data["group"][position]
         pool = np.flatnonzero(train & (data["artist"] == a) & (data["group"] != group))
         if len(pool) < MIN_TRAIN_WORKS:
